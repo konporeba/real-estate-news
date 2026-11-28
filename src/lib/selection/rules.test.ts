@@ -10,6 +10,8 @@ import { describe, expect, it } from "vitest";
 
 import { Constants } from "@/db/database.types";
 import {
+  DEFAULT_FORMAT,
+  ENABLED_FORMATS,
   isPickCountValid,
   isSubmittable,
   MAX_PICKS,
@@ -75,11 +77,22 @@ describe("selectionRequestSchema", () => {
     }
   });
 
-  it("accepts every format and every platform combination", () => {
-    for (const format of SELECTION_FORMATS) {
+  it("accepts every enabled format and every platform combination", () => {
+    for (const format of ENABLED_FORMATS) {
       expect(selectionRequestSchema.safeParse(request({ format })).success).toBe(true);
     }
     expect(selectionRequestSchema.safeParse(request({ platforms: [...SELECTION_PLATFORMS] })).success).toBe(true);
+  });
+
+  it("rejects a known format that is switched off, saying so", () => {
+    // Single post exists in the database enum but is not offered until its design is settled.
+    expect(ENABLED_FORMATS).not.toContain("single_post");
+    expect(reject(request({ format: "single_post" }))).toBe("this format is not available yet; choose a carousel");
+  });
+
+  it("defaults to carousel, the first enabled format", () => {
+    expect(DEFAULT_FORMAT).toBe("carousel");
+    expect(ENABLED_FORMATS.every((format) => (SELECTION_FORMATS as readonly string[]).includes(format))).toBe(true);
   });
 
   it("rejects too few picks", () => {

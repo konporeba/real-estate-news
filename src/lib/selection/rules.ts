@@ -23,7 +23,20 @@ export const MAX_PICKS = 4;
 /** At least one target platform must be chosen. Mirrored by selection_platforms_not_empty. */
 export const MIN_PLATFORMS = 1;
 
+/** Every format the database knows (the `selection_format` enum). Not what the operator may pick. */
 export const SELECTION_FORMATS = ["single_post", "carousel"] as const satisfies readonly SelectionFormat[];
+
+/**
+ * The formats the operator can choose for a new week, in the order the form offers them; the
+ * first is the default. Single post is switched off until its design is settled with the client:
+ * the generation, rendering and publishing stages still support it, so a week already confirmed
+ * as a single post still finishes, and switching it back on is adding it here.
+ */
+export const ENABLED_FORMATS = ["carousel"] as const satisfies readonly SelectionFormat[];
+
+export type EnabledFormat = (typeof ENABLED_FORMATS)[number];
+
+export const DEFAULT_FORMAT: EnabledFormat = ENABLED_FORMATS[0];
 
 export const SELECTION_PLATFORMS = [
   "instagram",
@@ -69,7 +82,9 @@ export const selectionRequestSchema = z
     digestId: z.uuid(),
     shortlistClusterIds: z.array(z.uuid()).min(1, "the shortlist must not be empty"),
     pickedClusterIds: z.array(z.uuid()),
-    format: z.enum(SELECTION_FORMATS),
+    format: z.enum(SELECTION_FORMATS).refine((format) => (ENABLED_FORMATS as readonly string[]).includes(format), {
+      message: "this format is not available yet; choose a carousel",
+    }),
     platforms: z.array(z.enum(SELECTION_PLATFORMS)).min(MIN_PLATFORMS, "choose at least one platform"),
   })
   .refine((value) => new Set(value.shortlistClusterIds).size === value.shortlistClusterIds.length, {
