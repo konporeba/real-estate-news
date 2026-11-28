@@ -2,7 +2,7 @@
 //
 // A pure function on purpose, mirroring digest-ready.ts and approval-ready.ts: it takes the
 // outstanding gates and returns an EmailRequest, so the mapping is testable without a transport.
-import { renderArticleCards, type ArticleCard } from "@/lib/email/layout";
+import { countInWords, formatWeek, renderArticleCards, type ArticleCard } from "@/lib/email/layout";
 import type { EmailRequest } from "@/lib/email/send";
 import type { OutstandingGate, OutstandingGateKind } from "@/lib/approval/outstanding";
 
@@ -12,7 +12,7 @@ const GATE_LABELS: Record<OutstandingGateKind, string> = {
 };
 
 function windowOf(gate: OutstandingGate): string {
-  return `${gate.digest.window_start} – ${gate.digest.window_end}`;
+  return formatWeek(gate.digest.window_start, gate.digest.window_end);
 }
 
 /** The shortlist for a selection gate, the approval page for an approval gate (US-17). */
@@ -53,18 +53,15 @@ export function buildReminderEmail(gates: OutstandingGate[], baseUrl?: string): 
       ? `Reminder: ${GATE_LABELS[first.gate]} — ${windowOf(first)}`
       : `Reminder: ${String(gates.length)} digests awaiting a decision`;
 
-  const intro =
-    `<p style="margin: 0 0 20px;">` +
-    (gates.length === 1
-      ? "This digest is still waiting on you."
-      : `These ${String(gates.length)} digests are still waiting on you.`) +
-    `</p>`;
-
   return {
     subject,
     content: {
       heading: "A decision is waiting",
-      bodyHtml: intro + renderArticleCards(gates.map((gate) => toCard(gate, baseUrl))),
+      subheading:
+        gates.length === 1
+          ? "This digest is still waiting on you."
+          : `${countInWords(gates.length)} digests are still waiting on you.`,
+      bodyHtml: renderArticleCards(gates.map((gate) => toCard(gate, baseUrl))),
     },
   };
 }

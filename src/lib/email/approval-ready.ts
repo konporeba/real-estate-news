@@ -4,7 +4,7 @@
 //
 // A pure function on purpose: it takes the generated stories and returns an EmailRequest, so the
 // mapping is testable without a transport and the worker keeps the only side effect.
-import { escapeHtml, renderArticleCards, type ArticleCard } from "@/lib/email/layout";
+import { countInWords, formatWeek, renderArticleCards, type ArticleCard } from "@/lib/email/layout";
 import type { EmailRequest } from "@/lib/email/send";
 import type { SourceTextOrigin } from "@/types";
 
@@ -51,18 +51,16 @@ export function buildApprovalReadyEmail(
   items: ApprovalReadyItem[],
   baseUrl?: string,
 ): EmailRequest {
-  const window = `${digest.window_start} – ${digest.window_end}`;
+  const week = formatWeek(digest.window_start, digest.window_end);
   const count = items.length;
 
-  const intro =
-    `<p style="margin: 0 0 20px;">${String(count)} ${count === 1 ? "story is" : "stories are"} generated and ` +
-    `ready for approval for ${escapeHtml(window)}.</p>`;
-
   return {
-    subject: `Content ready for approval: ${window}`,
+    subject: `Content ready for approval: ${week}`,
     content: {
       heading: "This week's post is ready for approval",
-      bodyHtml: intro + renderArticleCards(items.map(toCard)),
+      week,
+      subheading: `${countInWords(count)} ${count === 1 ? "story is" : "stories are"} generated and ready for approval.`,
+      bodyHtml: renderArticleCards(items.map(toCard)),
       cta: baseUrl
         ? { text: "Review and decide", url: `${baseUrl.replace(/\/+$/, "")}/dashboard/${digest.id}/approve` }
         : undefined,

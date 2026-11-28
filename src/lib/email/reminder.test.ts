@@ -42,7 +42,7 @@ describe("buildReminderEmail", () => {
     const email = buildReminderEmail([gate("approval")], undefined);
 
     expect(email.subject).toContain("Awaiting approval");
-    expect(email.subject).toContain("2026-08-24");
+    expect(email.subject).toContain("24.08.2026 – 30.08.2026");
   });
 
   it("uses a count-based subject for more than one outstanding digest", () => {
@@ -89,7 +89,7 @@ describe("buildReminderEmail", () => {
   it("names each digest's week without a link when no base URL is configured", () => {
     const email = buildReminderEmail([gate("approval")], undefined);
 
-    expect(email.content.bodyHtml).toContain("2026-08-24");
+    expect(email.content.bodyHtml).toContain("24.08.2026");
     expect(email.content.bodyHtml).not.toContain("<a ");
   });
 
@@ -98,6 +98,6 @@ describe("buildReminderEmail", () => {
     const newer = gate("approval", { id: "b", window_start: "2026-08-08" });
 
     const html = buildReminderEmail([older, newer], undefined).content.bodyHtml;
-    expect(html.indexOf("2026-08-01")).toBeLessThan(html.indexOf("2026-08-08"));
+    expect(html.indexOf("01.08.2026")).toBeLessThan(html.indexOf("08.08.2026"));
   });
 });
