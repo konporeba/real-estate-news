@@ -6,8 +6,8 @@
 // and kept as a .ts file so the logic stays outside the .tsx that Vitest cannot collect.
 import { useCallback, useState } from "react";
 
-import { isSubmittable } from "@/lib/selection/rules";
-import type { SelectionErrorReason, SelectionFormat, SelectionPlatform } from "@/types";
+import { DEFAULT_FORMAT, type EnabledFormat, isSubmittable } from "@/lib/selection/rules";
+import type { SelectionErrorReason, SelectionPlatform } from "@/types";
 
 /** `network` covers a fetch that never produced a typed body (offline, 502 from a proxy). */
 export type SubmitFailureReason = SelectionErrorReason | "network";
@@ -27,8 +27,8 @@ export interface UseSelection {
   picked: string[];
   togglePick: (clusterId: string) => void;
   isPicked: (clusterId: string) => boolean;
-  format: SelectionFormat;
-  setFormat: (format: SelectionFormat) => void;
+  format: EnabledFormat;
+  setFormat: (format: EnabledFormat) => void;
   platforms: SelectionPlatform[];
   togglePlatform: (platform: SelectionPlatform) => void;
   canSubmit: boolean;
@@ -40,7 +40,7 @@ export function useSelection(digestId: string, shortlistClusterIds: string[]): U
   // Arrays rather than Sets: the order is the operator's own selection order, which the review
   // step lists back to him.
   const [picked, setPicked] = useState<string[]>([]);
-  const [format, setFormat] = useState<SelectionFormat>("single_post");
+  const [format, setFormat] = useState<EnabledFormat>(DEFAULT_FORMAT);
   const [platforms, setPlatforms] = useState<SelectionPlatform[]>([]);
   const [submit, setSubmit] = useState<SubmitState>({ status: "idle" });
 

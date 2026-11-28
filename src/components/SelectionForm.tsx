@@ -12,15 +12,16 @@ import { ShortlistCard } from "@/components/ShortlistCard";
 import { useSelection } from "@/components/hooks/useSelection";
 import { PRIMARY_BUTTON } from "@/components/ui/button-styles";
 import {
+  ENABLED_FORMATS,
+  type EnabledFormat,
   FORMAT_LABELS,
   MAX_PICKS,
   MIN_PICKS,
   PLATFORM_LABELS,
-  SELECTION_FORMATS,
   SELECTION_PLATFORMS,
 } from "@/lib/selection/rules";
 import { cn } from "@/lib/utils";
-import type { ShortlistItem } from "@/types";
+import type { SelectionFormat, ShortlistItem } from "@/types";
 
 export interface SelectionFormProps {
   digestId: string;
@@ -28,6 +29,16 @@ export interface SelectionFormProps {
 }
 
 const LEGEND = "mb-2.5 text-[13px] font-semibold tracking-[0.08em] text-muted-foreground uppercase";
+
+// Widened to a plain array so the single-format branch below is a real runtime check rather than
+// one the type checker already knows the answer to. With one format there is nothing to choose,
+// so the form states it instead of drawing a one-button toggle.
+const FORMAT_CHOICES: readonly EnabledFormat[] = ENABLED_FORMATS;
+
+/** Takes the full format vocabulary so the comparison stays meaningful with one format enabled. */
+function isSameFormat(a: SelectionFormat, b: SelectionFormat): boolean {
+  return a === b;
+}
 
 /** Tells the operator exactly what stands between him and the button, rather than just greying it out. */
 function nextStepHint(pickCount: number, platformCount: number): string {
@@ -105,24 +116,30 @@ export function SelectionForm({ digestId, items }: SelectionFormProps) {
 
         <fieldset>
           <legend className={LEGEND}>Format</legend>
-          <div className="bg-muted grid grid-cols-2 gap-1.5 rounded-xl border p-1">
-            {SELECTION_FORMATS.map((value) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={format === value}
-                onClick={() => {
-                  selection.setFormat(value);
-                }}
-                className={cn(
-                  "min-h-10 cursor-pointer rounded-[9px] text-sm transition-colors",
-                  format === value ? "bg-primary text-primary-foreground font-semibold" : "hover:bg-card font-medium",
-                )}
-              >
-                {FORMAT_LABELS[value]}
-              </button>
-            ))}
-          </div>
+          {FORMAT_CHOICES.length > 1 ? (
+            <div className="bg-muted grid grid-cols-2 gap-1.5 rounded-xl border p-1">
+              {FORMAT_CHOICES.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={isSameFormat(format, value)}
+                  onClick={() => {
+                    selection.setFormat(value);
+                  }}
+                  className={cn(
+                    "min-h-10 cursor-pointer rounded-[9px] text-sm transition-colors",
+                    isSameFormat(format, value)
+                      ? "bg-primary text-primary-foreground font-semibold"
+                      : "hover:bg-card font-medium",
+                  )}
+                >
+                  {FORMAT_LABELS[value]}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm font-medium">{FORMAT_LABELS[format]}</p>
+          )}
         </fieldset>
 
         <fieldset>
