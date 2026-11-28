@@ -25,6 +25,10 @@ const CONTENT_BOX_BORDER = "#e2e8f0";
 
 export interface EmailContent {
   heading: string;
+  /** The week the email is about, already formatted with formatWeek(); shown as a badge under the heading. */
+  week?: string;
+  /** One sentence under the heading (and week badge), e.g. "Three stories are generated and ready for approval." */
+  subheading?: string;
   /**
    * Raw, trusted HTML — inserted into the shell as-is, not escaped. Build it via
    * renderArticleCards() where possible; if assembling it by hand from external/user-derived
@@ -76,6 +80,51 @@ export function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
+/**
+ * A digest week as "23.11.2026 – 29.11.2026". Dots inside a date and a spaced en dash between the
+ * two, so the separator inside a date can never be mistaken for the one between them (ISO dates
+ * joined by a dash read as one long run of hyphens). Takes the database's YYYY-MM-DD strings.
+ */
+export function formatWeek(start: string, end: string): string {
+  return `${formatDate(start)} – ${formatDate(end)}`;
+}
+
+function formatDate(isoDate: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+  return match ? `${match[3]}.${match[2]}.${match[1]}` : isoDate;
+}
+
+const NUMBER_WORDS = [
+  "zero",
+  "one",
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
+  "nine",
+  "ten",
+  "eleven",
+  "twelve",
+  "thirteen",
+  "fourteen",
+  "fifteen",
+  "sixteen",
+  "seventeen",
+  "eighteen",
+  "nineteen",
+  "twenty",
+];
+
+/** A count spelled out for the start of a sentence ("Three"), digits above twenty. */
+export function countInWords(count: number): string {
+  const word = NUMBER_WORDS.at(count);
+  if (!Number.isInteger(count) || count < 0 || !word) return String(count);
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
 /** Only http(s) links are rendered as clickable — blocks javascript:/data: URI schemes. */
 function isSafeUrl(url: string): boolean {
   return /^https?:\/\//i.test(url);
@@ -87,12 +136,20 @@ function ctaBlockHtml(cta: EmailContent["cta"]): string {
             <tr>
               <td style="padding: 0 40px 40px; text-align: center;">
                 <a href="${escapeHtml(cta.url)}"
-                   style="display: inline-block; background: ${CTA_GRADIENT}; color: #ffffff; font-size: 14px; font-weight: 600; padding: 12px 36px; border-radius: 8px; text-decoration: none; letter-spacing: 0.3px; font-family: ${FONT_STACK};">
+                   style="display: inline-block; background-color: ${BADGE_COLOR}; background-image: ${CTA_GRADIENT}; color: #ffffff; font-size: 14px; font-weight: 600; padding: 12px 36px; border-radius: 8px; text-decoration: none; letter-spacing: 0.3px; font-family: ${FONT_STACK};">
                   ${escapeHtml(cta.text)}
                 </a>
               </td>
             </tr>`;
 }
+
+// Gmail and several phone clients drop CSS gradients; this solid colour (the gradient's midpoint)
+// shows instead, so a badge or button never renders white-on-white.
+const BADGE_COLOR = "#6a5acd";
+const WEEK_BADGE_BG = "#eff6ff";
+const WEEK_BADGE_BORDER = "#bfdbfe";
+const WEEK_BADGE_COLOR = "#1e40af";
+const WEEK_BADGE_LABEL_COLOR = "#3b82f6";
 
 const META_PILL_BG = "#eef2ff";
 const META_PILL_COLOR = "#4338ca";
@@ -121,33 +178,27 @@ function articleCardHtml(article: ArticleCard, position: number): string {
     ? `<p style="margin: 6px 0 0; font-size: 13px; line-height: 1.5; color: ${BODY_COLOR}; font-family: ${FONT_STACK};">${escapeHtml(article.description)}</p>`
     : "";
 
+  // Each pill and the link is one inline-block that never wraps internally: on a narrow phone a
+  // unit that doesn't fit moves to the next line whole. (These used to be table cells, which a
+  // phone squeezes until the text inside each one wraps on its own.)
+  const unit = `display: inline-block; white-space: nowrap; vertical-align: middle; margin: 8px 8px 0 0; font-family: ${FONT_STACK};`;
+  const pill = `${unit} font-size: 11px; line-height: 16px; padding: 3px 10px; border-radius: 999px;`;
+
   const scoreHtml = article.score
-    ? `<span style="display: inline-block; background: ${SCORE_TIER_COLORS[article.score.tier].pillBg}; color: ${SCORE_TIER_COLORS[article.score.tier].pillColor}; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 999px; font-family: ${FONT_STACK};">${escapeHtml(article.score.label)}</span>`
+    ? `<span style="${pill} background: ${SCORE_TIER_COLORS[article.score.tier].pillBg}; color: ${SCORE_TIER_COLORS[article.score.tier].pillColor}; font-weight: 700;">${escapeHtml(article.score.label)}</span>`
     : "";
 
   const metaHtml = article.meta
-    ? `<span style="display: inline-block; background: ${META_PILL_BG}; color: ${META_PILL_COLOR}; font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 999px; font-family: ${FONT_STACK};">${escapeHtml(article.meta)}</span>`
+    ? `<span style="${pill} background: ${META_PILL_BG}; color: ${META_PILL_COLOR}; font-weight: 600;">${escapeHtml(article.meta)}</span>`
     : "";
 
   const readLinkHtml = linkable
-    ? `<a href="${escapeHtml(article.url ?? "")}" style="color: ${READ_LINK_COLOR}; font-size: 12px; font-weight: 600; text-decoration: none; font-family: ${FONT_STACK};">Read article &rarr;</a>`
+    ? `<a href="${escapeHtml(article.url ?? "")}" style="${unit} color: ${READ_LINK_COLOR}; font-size: 12px; line-height: 22px; font-weight: 600; text-decoration: none;">Read article&nbsp;&rarr;</a>`
     : "";
 
-  const footerCells = [
-    scoreHtml && `<td style="padding-right: 8px;">${scoreHtml}</td>`,
-    metaHtml && `<td style="padding-right: 10px;">${metaHtml}</td>`,
-    readLinkHtml && `<td>${readLinkHtml}</td>`,
-  ].filter(Boolean);
-
+  const footerUnits = [scoreHtml, metaHtml, readLinkHtml].filter(Boolean);
   const footerHtml =
-    footerCells.length > 0
-      ? `
-            <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top: 10px;">
-              <tr>
-                ${footerCells.join("")}
-              </tr>
-            </table>`
-      : "";
+    footerUnits.length > 0 ? `<div style="margin-top: 2px; line-height: 1;">${footerUnits.join("")}</div>` : "";
 
   // A card without a score keeps the plain neutral border; a scored card gets a thicker,
   // tier-colored left edge so relevance is scannable down a long list at a glance.
@@ -161,14 +212,8 @@ function articleCardHtml(article: ArticleCard, position: number): string {
           <td style="padding: 16px;">
             <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
               <tr>
-                <td width="30" valign="top">
-                  <table role="presentation" cellpadding="0" cellspacing="0">
-                    <tr>
-                      <td width="26" height="26" align="center" valign="middle" style="width: 26px; height: 26px; border-radius: 50%; background: ${CTA_GRADIENT};">
-                        <span style="color: #ffffff; font-size: 12px; font-weight: 700; font-family: ${FONT_STACK};">${position}</span>
-                      </td>
-                    </tr>
-                  </table>
+                <td width="26" valign="top" style="width: 26px; min-width: 26px;">
+                  <div style="width: 26px; height: 26px; line-height: 26px; border-radius: 13px; background-color: ${BADGE_COLOR}; background-image: ${CTA_GRADIENT}; color: #ffffff; font-size: 12px; font-weight: 700; text-align: center; font-family: ${FONT_STACK}; mso-line-height-rule: exactly;">${position}</div>
                 </td>
                 <td style="padding-left: 12px;" valign="top">
                   ${titleHtml}
@@ -192,6 +237,20 @@ export function renderArticleCards(articles: ArticleCard[]): string {
   return articles.map((article, index) => articleCardHtml(article, index + 1)).join("");
 }
 
+function weekBadgeHtml(week: string | undefined): string {
+  if (!week) return "";
+  return `
+              <p style="margin: 12px 0 0;">
+                <span style="display: inline-block; white-space: nowrap; background: ${WEEK_BADGE_BG}; border: 1px solid ${WEEK_BADGE_BORDER}; color: ${WEEK_BADGE_COLOR}; font-size: 14px; line-height: 20px; font-weight: 700; padding: 5px 14px; border-radius: 999px; font-family: ${FONT_STACK};"><span style="color: ${WEEK_BADGE_LABEL_COLOR}; font-weight: 600;">Week</span>&nbsp;&nbsp;${escapeHtml(week)}</span>
+              </p>`;
+}
+
+function subheadingHtml(subheading: string | undefined): string {
+  if (!subheading) return "";
+  return `
+              <p style="margin: 14px 0 0; color: ${BODY_COLOR}; font-size: 15px; line-height: 1.6; font-family: ${FONT_STACK};">${escapeHtml(subheading)}</p>`;
+}
+
 /** Renders content through the shared branded shell as self-contained, inline-styled HTML. */
 export function renderEmailHtml(content: EmailContent): string {
   const heading = escapeHtml(content.heading);
@@ -202,7 +261,7 @@ export function renderEmailHtml(content: EmailContent): string {
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
   <title>${heading}</title>
 </head>
-<body style="margin: 0; padding: 0; background: ${PAGE_BG}; font-family: ${FONT_STACK};">
+<body style="margin: 0; padding: 0; background: ${PAGE_BG}; font-family: ${FONT_STACK}; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background: ${PAGE_BG}; padding: 40px 0;">
     <tr>
       <td align="center">
@@ -221,7 +280,7 @@ export function renderEmailHtml(content: EmailContent): string {
             <td style="padding: 36px 40px 20px;">
               <h2 style="color: ${HEADING_COLOR}; margin: 0; font-size: 20px; font-weight: 600; font-family: ${FONT_STACK};">
                 ${heading}
-              </h2>
+              </h2>${weekBadgeHtml(content.week)}${subheadingHtml(content.subheading)}
             </td>
           </tr>
           <tr>
@@ -267,7 +326,10 @@ function stripHtml(html: string): string {
 export function renderEmailText(content: EmailContent): string {
   if (content.bodyText !== undefined) return content.bodyText;
 
-  const lines = [content.heading, "", stripHtml(content.bodyHtml)];
+  const lines = [content.heading];
+  if (content.week) lines.push(`Week: ${content.week}`);
+  if (content.subheading) lines.push("", content.subheading);
+  lines.push("", stripHtml(content.bodyHtml));
   if (content.cta) lines.push("", `${content.cta.text}: ${content.cta.url}`);
   return lines.join("\n");
 }

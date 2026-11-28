@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { renderArticleCards, renderEmailHtml, renderEmailText } from "@/lib/email/layout";
+import { countInWords, formatWeek, renderArticleCards, renderEmailHtml, renderEmailText } from "@/lib/email/layout";
 
 describe("renderEmailHtml", () => {
   it("includes the heading and body", () => {
@@ -120,7 +120,7 @@ describe("renderArticleCards", () => {
 
   it("numbers each card by its position, starting at 1", () => {
     const html = renderArticleCards([{ title: "First" }, { title: "Second" }, { title: "Third" }]);
-    const numbers = [...html.matchAll(/font-weight: 700; font-family: [^>]*>(\d+)<\/span>/g)].map((m) => m[1]);
+    const numbers = [...html.matchAll(/mso-line-height-rule: exactly;">(\d+)<\/div>/g)].map((m) => m[1]);
     expect(numbers).toEqual(["1", "2", "3"]);
   });
 
@@ -174,5 +174,85 @@ describe("renderArticleCards", () => {
     expect(html).not.toContain("href=");
     expect(html).not.toContain("Read article");
     expect(html).toContain("Suspicious story");
+  });
+});
+
+describe("formatWeek", () => {
+  it("writes dates with dots and keeps the dash only between the two dates", () => {
+    expect(formatWeek("2026-11-23", "2026-11-29")).toBe("23.11.2026 – 29.11.2026");
+    expect(formatWeek("2026-12-28", "2027-01-03")).toBe("28.12.2026 – 03.01.2027");
+  });
+
+  it("passes through a value that is not a YYYY-MM-DD date rather than mangling it", () => {
+    expect(formatWeek("someday", "2026-11-29")).toBe("someday – 29.11.2026");
+  });
+});
+
+describe("countInWords", () => {
+  it("spells out small counts for the start of a sentence", () => {
+    expect(countInWords(0)).toBe("Zero");
+    expect(countInWords(1)).toBe("One");
+    expect(countInWords(3)).toBe("Three");
+    expect(countInWords(15)).toBe("Fifteen");
+  });
+
+  it("falls back to digits above twenty or for anything odd", () => {
+    expect(countInWords(21)).toBe("21");
+    expect(countInWords(-1)).toBe("-1");
+    expect(countInWords(2.5)).toBe("2.5");
+  });
+});
+
+describe("week badge and subheading", () => {
+  it("renders the week as a badge and the subheading under the heading, escaped", () => {
+    const html = renderEmailHtml({
+      heading: "Ready",
+      week: "23.11.2026 – 29.11.2026",
+      subheading: "Three <b>stories</b> are ready.",
+      bodyHtml: "<p>cards</p>",
+    });
+    expect(html).toContain("Week</span>&nbsp;&nbsp;23.11.2026 – 29.11.2026");
+    expect(html).toContain("Three &lt;b&gt;stories&lt;/b&gt; are ready.");
+    expect(html.indexOf("Ready")).toBeLessThan(html.indexOf("23.11.2026"));
+    expect(html.indexOf("23.11.2026")).toBeLessThan(html.indexOf("Three &lt;b&gt;"));
+    expect(html.indexOf("Three &lt;b&gt;")).toBeLessThan(html.indexOf("<p>cards</p>"));
+  });
+
+  it("renders neither when not given", () => {
+    const html = renderEmailHtml({ heading: "Ready", bodyHtml: "<p>cards</p>" });
+    expect(html).not.toContain("Week</span>");
+  });
+
+  it("includes both in the derived plain-text body", () => {
+    const text = renderEmailText({
+      heading: "Ready",
+      week: "23.11.2026 – 29.11.2026",
+      subheading: "Three stories are ready.",
+      bodyHtml: "<p>cards</p>",
+    });
+    expect(text).toContain("Week: 23.11.2026 – 29.11.2026");
+    expect(text).toContain("Three stories are ready.");
+  });
+});
+
+describe("mobile-safe card markup", () => {
+  const html = renderArticleCards([
+    { title: "Story", url: "https://example.com/a", meta: "3 sources", score: { tier: "high", label: "Catalonia" } },
+  ]);
+
+  it("draws the number badge as a fixed square block in a column that cannot shrink, so it stays round", () => {
+    expect(html).toContain('style="width: 26px; min-width: 26px;"');
+    expect(html).toContain("width: 26px; height: 26px; line-height: 26px; border-radius: 13px;");
+    expect(html).not.toContain("border-radius: 50%");
+  });
+
+  it("gives every gradient a solid fallback colour for clients that drop gradients", () => {
+    expect(html).toMatch(/background-color: #[0-9a-f]{6}; background-image: linear-gradient/);
+  });
+
+  it("lays the pills and the link out as non-wrapping inline blocks, not squeezable table cells", () => {
+    const units = html.match(/display: inline-block; white-space: nowrap;/g) ?? [];
+    expect(units).toHaveLength(3);
+    expect(html).toContain("Read article&nbsp;&rarr;");
   });
 });

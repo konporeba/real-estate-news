@@ -26,20 +26,20 @@ describe("buildApprovalReadyEmail", () => {
   it("names the week in the subject", () => {
     const email = buildApprovalReadyEmail(DIGEST, [item()], "https://news.example");
 
-    expect(email.subject).toContain("2026-08-24");
-    expect(email.subject).toContain("2026-08-30");
+    expect(email.subject).toContain("24.08.2026 – 30.08.2026");
+    expect(email.content.week).toBe("24.08.2026 – 30.08.2026");
   });
 
   it("states how many stories are waiting", () => {
     const email = buildApprovalReadyEmail(DIGEST, [item(), item(), item()], undefined);
 
-    expect(email.content.bodyHtml).toContain("3 stories are");
+    expect(email.content.subheading).toBe("Three stories are generated and ready for approval.");
   });
 
   it("uses singular wording for a one-story digest", () => {
     const email = buildApprovalReadyEmail(DIGEST, [item()], undefined);
 
-    expect(email.content.bodyHtml).toContain("1 story is");
+    expect(email.content.subheading).toMatch(/^One story is /);
   });
 
   it("renders the Polish title and caption", () => {
@@ -126,6 +126,6 @@ describe("an empty story list", () => {
     const build = () => buildApprovalReadyEmail(DIGEST, [], "https://news.example");
 
     expect(build).not.toThrow();
-    expect(build().content.bodyHtml).toContain("0 stories are");
+    expect(build().content.subheading).toMatch(/^Zero stories are /);
   });
 });

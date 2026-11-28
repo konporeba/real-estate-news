@@ -5,7 +5,13 @@
 // is testable without a transport and the worker keeps the only side effect. `renderArticleCards`
 // exists precisely for this message (F-04 added it once the operator asked for per-article
 // visibility in the digest email), so the whole body is that primitive plus one line of context.
-import { escapeHtml, renderArticleCards, type ArticleCard, type ArticleScoreTier } from "@/lib/email/layout";
+import {
+  countInWords,
+  formatWeek,
+  renderArticleCards,
+  type ArticleCard,
+  type ArticleScoreTier,
+} from "@/lib/email/layout";
 import type { EmailRequest } from "@/lib/email/send";
 
 /** The digest fields the notification names. */
@@ -76,18 +82,16 @@ export function buildDigestReadyEmail(
   items: DigestReadyItem[],
   baseUrl?: string,
 ): EmailRequest {
-  const window = `${digest.window_start} – ${digest.window_end}`;
+  const week = formatWeek(digest.window_start, digest.window_end);
   const count = items.length;
 
-  const intro =
-    `<p style="margin: 0 0 20px;">${String(count)} ${count === 1 ? "story is" : "stories are"} ranked and ` +
-    `translated for ${escapeHtml(window)}. Pick 2–4 to publish.</p>`;
-
   return {
-    subject: `Digest ready for selection: ${window}`,
+    subject: `Digest ready for selection: ${week}`,
     content: {
       heading: "This week's digest is ready",
-      bodyHtml: intro + renderArticleCards(items.map(toCard)),
+      week,
+      subheading: `${countInWords(count)} ${count === 1 ? "story is" : "stories are"} ranked and translated. Pick 2–4 to publish.`,
+      bodyHtml: renderArticleCards(items.map(toCard)),
       cta: baseUrl
         ? { text: "Open the shortlist", url: `${baseUrl.replace(/\/+$/, "")}/dashboard/${digest.id}` }
         : undefined,
