@@ -20,7 +20,7 @@ if (errorParam === "locked") {
       ? `Too many attempts. You can try again at ${TIME.format(retryAt)}.`
       : "Too many attempts. Please try again later.";
 } else if (errorParam === "invalid") {
-  message = "That PIN didn't match. After 5 wrong tries the desk pauses for 15 minutes.";
+  message = "That PIN didn't match. After 5 wrong tries, sign-in pauses for 15 minutes.";
 }
 ---
 
@@ -30,10 +30,9 @@ if (errorParam === "locked") {
       class="bg-primary text-primary-foreground flex flex-col justify-between gap-10 p-8 sm:p-12 lg:w-[520px] lg:shrink-0 lg:p-14"
     >
       <div class="flex items-center gap-2.5">
-        <span class="bg-card inline-flex size-8 items-center justify-center rounded-[9px]" aria-hidden="true">
-          <span class="bg-signal size-3 rounded-[3px]"></span>
-        </span>
-        <span class="text-[19px] font-bold tracking-tight">Digest Desk</span>
+        <!-- Same dark tile as the panel behind it, so a faint ring keeps the logo's edge visible. -->
+        <img src="/favicon.svg" alt="" width="32" height="32" class="size-8 rounded-[7px] ring-1 ring-white/25" />
+        <span class="text-[19px] font-bold tracking-tight">Real Estate News</span>
       </div>
       <div class="space-y-4">
         <h1 class="text-3xl leading-tight font-bold tracking-tight sm:text-[42px] sm:leading-[1.08]">
@@ -53,7 +52,7 @@ if (errorParam === "locked") {
       <form method="post" action="/api/auth/verify-pin" class="w-full max-w-sm space-y-6">
         <div class="space-y-2">
           <h2 class="text-[28px] font-bold tracking-tight">Welcome back</h2>
-          <p class="text-muted-foreground text-[15px]">Enter your 6-digit PIN to open the desk.</p>
+          <p class="text-muted-foreground text-[15px]">Enter your 6-digit PIN to sign in.</p>
         </div>
 
         <div class="space-y-2.5">
@@ -98,7 +97,7 @@ if (errorParam === "locked") {
               </p>
             ) : (
               <p id="pin-help" class="text-muted-foreground text-sm">
-                After 5 wrong tries the desk pauses for 15 minutes.
+                After 5 wrong tries, sign-in pauses for 15 minutes.
               </p>
             )
           }
@@ -108,7 +107,7 @@ if (errorParam === "locked") {
           type="submit"
           class="bg-primary text-primary-foreground min-h-13 w-full cursor-pointer rounded-xl text-base font-semibold transition-opacity hover:opacity-90"
         >
-          Open the desk
+          Sign in
         </button>
       </form>
     </main>

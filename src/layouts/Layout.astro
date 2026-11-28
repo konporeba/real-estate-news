@@ -15,14 +15,18 @@ const { title } = Astro.props;
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="icon" type="image/png" href="/favicon.png" />
+    <!-- One logo everywhere: the SVG is the same file AppHeader and the sign-in page show; the PNG is
+         a render of it for browsers that don't take SVG icons. Browsers cache icons apart from the page
+         and ignore a normal reload, so bump ?v= whenever the logo changes. -->
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png?v=2" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap"
     />
-    <title>{title ? `${title} · Digest Desk` : "Digest Desk"}</title>
+    <title>{title ? `${title} · Real Estate News` : "Real Estate News"}</title>
   </head>
   <body class="min-h-screen">
     {

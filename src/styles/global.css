@@ -4,7 +4,7 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Digest Desk palette. Five base colours carry the whole UI; teal is the single signal colour and
+ * Real Estate News palette. Five base colours carry the whole UI; teal is the single signal colour and
  * only ever means "your turn" or "done well". Teal fails contrast under white text (2.5:1), so it is
  * always paired with ink text, never used as a button fill. Three derived shades cover what the base
  * five cannot do legibly: teal text/links, a teal tint, and an error red.
