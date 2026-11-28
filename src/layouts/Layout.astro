@@ -15,11 +15,14 @@ const { title } = Astro.props;
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <!-- One logo everywhere: the SVG is the same file AppHeader and the sign-in page show; the PNG is
-         a render of it for browsers that don't take SVG icons. Browsers cache icons apart from the page
+    <!-- One logo everywhere: the SVG is the same file AppHeader and the sign-in page show; the .ico,
+         PNG and apple-touch-icon are renders of it for browsers, bookmarks and new-tab tiles that
+         don't take SVG icons (regenerate them from the SVG whenever it changes). Browsers cache icons apart from the page
          and ignore a normal reload, so bump ?v= whenever the logo changes. -->
+    <link rel="icon" href="/favicon.ico?v=2" sizes="48x48" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png?v=2" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
