@@ -18,14 +18,15 @@ import {
   MAX_PICKS,
   MIN_PICKS,
   PLATFORM_LABELS,
-  SELECTION_PLATFORMS,
 } from "@/lib/selection/rules";
 import { cn } from "@/lib/utils";
-import type { SelectionFormat, ShortlistItem } from "@/types";
+import type { SelectionFormat, SelectionPlatform, ShortlistItem } from "@/types";
 
 export interface SelectionFormProps {
   digestId: string;
   items: ShortlistItem[];
+  /** The platforms that can be posted to (publishing-admin's selectablePlatforms()); the confirm route accepts no others. */
+  platforms: SelectionPlatform[];
 }
 
 const LEGEND = "mb-2.5 text-[13px] font-semibold tracking-[0.08em] text-muted-foreground uppercase";
@@ -51,7 +52,7 @@ function nextStepHint(pickCount: number, platformCount: number): string {
   return "Ready. You'll review the finished post before it goes out.";
 }
 
-export function SelectionForm({ digestId, items }: SelectionFormProps) {
+export function SelectionForm({ digestId, items, platforms: availablePlatforms }: SelectionFormProps) {
   const shortlistClusterIds = items.map((item) => item.clusterId);
   const selection = useSelection(digestId, shortlistClusterIds);
   const [reviewing, setReviewing] = useState(false);
@@ -145,7 +146,7 @@ export function SelectionForm({ digestId, items }: SelectionFormProps) {
         <fieldset>
           <legend className={LEGEND}>Post to</legend>
           <div className="flex flex-wrap gap-2">
-            {SELECTION_PLATFORMS.map((value) => {
+            {availablePlatforms.map((value) => {
               const on = platforms.includes(value);
               return (
                 <button

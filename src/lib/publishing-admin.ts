@@ -17,11 +17,24 @@ import { createInstagramPublisher } from "@/lib/publishing/instagram";
 import { createLinkedinPublisher } from "@/lib/publishing/linkedin";
 import { publishingEnabled, testPublishers } from "@/lib/publishing/test-publisher";
 import type { Publisher } from "@/lib/publishing/types";
+import { SELECTION_PLATFORMS } from "@/lib/selection/rules";
 import type { SelectionPlatform } from "@/types";
 
 /** False in test mode: pages use it to say that nothing is really posted. */
 export function isPublishingEnabled(): boolean {
   return publishingEnabled(PUBLISHING_ENABLED);
+}
+
+/**
+ * The platforms the story picker may offer. In test mode every platform is offered, because
+ * posting is simulated anyway. Once posting is live, only the platforms with credentials are:
+ * offering one without them (LinkedIn, until it is set up) records a guaranteed `not_configured`
+ * failure on publish day.
+ */
+export function selectablePlatforms(): SelectionPlatform[] {
+  if (!isPublishingEnabled()) return [...SELECTION_PLATFORMS];
+  const configured = buildPublishers();
+  return SELECTION_PLATFORMS.filter((platform) => platform in configured);
 }
 
 /**

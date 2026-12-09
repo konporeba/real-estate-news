@@ -56,6 +56,25 @@ export const PLATFORM_LABELS: Record<SelectionPlatform, string> = {
   facebook: "Facebook",
 };
 
+/**
+ * The requested platforms that cannot be posted to. Which platforms are available is decided on
+ * the server (src/lib/publishing-admin.ts's selectablePlatforms(): every platform in test mode,
+ * only those with credentials once posting is live) and passed to the island, so the island
+ * offers exactly the set the confirm route accepts.
+ */
+export function unavailablePlatforms(
+  requested: readonly SelectionPlatform[],
+  available: readonly SelectionPlatform[],
+): SelectionPlatform[] {
+  return requested.filter((platform) => !available.includes(platform));
+}
+
+/** The confirm route's refusal, e.g. "LinkedIn isn't set up yet; choose another platform". */
+export function unavailablePlatformsMessage(platforms: readonly SelectionPlatform[]): string {
+  const names = platforms.map((platform) => PLATFORM_LABELS[platform]).join(", ");
+  return `${names} ${platforms.length === 1 ? "isn't" : "aren't"} set up yet; choose another platform`;
+}
+
 export function isPickCountValid(count: number): boolean {
   return count >= MIN_PICKS && count <= MAX_PICKS;
 }

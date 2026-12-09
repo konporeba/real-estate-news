@@ -9,7 +9,8 @@
 import type { APIRoute } from "astro";
 import type { ZodError } from "zod";
 
-import { selectionRequestSchema } from "@/lib/selection/rules";
+import { selectablePlatforms } from "@/lib/publishing-admin";
+import { selectionRequestSchema, unavailablePlatforms, unavailablePlatformsMessage } from "@/lib/selection/rules";
 import { createServiceClient } from "@/lib/supabase-admin";
 import type { SelectionErrorReason } from "@/types";
 
@@ -74,6 +75,11 @@ export const POST: APIRoute = async (context) => {
   const parsed = selectionRequestSchema.safeParse(body);
   if (!parsed.success) {
     return fail(400, "invalid_request", firstIssue(parsed.error));
+  }
+
+  const unavailable = unavailablePlatforms(parsed.data.platforms, selectablePlatforms());
+  if (unavailable.length > 0) {
+    return fail(400, "invalid_request", unavailablePlatformsMessage(unavailable));
   }
 
   const supabase = createServiceClient();
