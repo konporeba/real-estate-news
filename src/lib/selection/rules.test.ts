@@ -19,6 +19,8 @@ import {
   SELECTION_FORMATS,
   SELECTION_PLATFORMS,
   selectionRequestSchema,
+  unavailablePlatforms,
+  unavailablePlatformsMessage,
 } from "@/lib/selection/rules";
 
 const CLUSTER_IDS = [
@@ -208,5 +210,25 @@ describe("drift guard: the SQL and this module must agree", () => {
 
     expect(values(formats[1])).toEqual([...SELECTION_FORMATS].sort());
     expect(values(platforms[1])).toEqual([...SELECTION_PLATFORMS].sort());
+  });
+});
+
+describe("unavailable platforms", () => {
+  const live = ["instagram", "facebook"] as const;
+
+  it("names a requested platform that is not set up, such as LinkedIn", () => {
+    expect(unavailablePlatforms(["facebook", "linkedin"], live)).toEqual(["linkedin"]);
+  });
+
+  it("accepts a request made only of available platforms", () => {
+    expect(unavailablePlatforms(["instagram", "facebook"], live)).toEqual([]);
+    expect(unavailablePlatforms(["linkedin"], SELECTION_PLATFORMS)).toEqual([]);
+  });
+
+  it("explains the refusal in the operator's words", () => {
+    expect(unavailablePlatformsMessage(["linkedin"])).toBe("LinkedIn isn't set up yet; choose another platform");
+    expect(unavailablePlatformsMessage(["linkedin", "facebook"])).toBe(
+      "LinkedIn, Facebook aren't set up yet; choose another platform",
+    );
   });
 });

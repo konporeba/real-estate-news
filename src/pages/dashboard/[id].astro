@@ -9,6 +9,7 @@ import { ShortlistCard } from "@/components/ShortlistCard";
 import { WeekActions } from "@/components/WeekActions";
 import { formatWeek } from "@/lib/digest/presentation";
 import { ASSET_BUCKET, SIGNED_URL_TTL_SECONDS } from "@/lib/digest/assets";
+import { selectablePlatforms } from "@/lib/publishing-admin";
 import { FORMAT_LABELS, PLATFORM_LABELS } from "@/lib/selection/rules";
 import { createServiceClient } from "@/lib/supabase-admin";
 import type { DigestStatus, SelectionFormat, SelectionPlatform, ShortlistItem } from "@/types";
@@ -321,7 +322,7 @@ const selectionOpen = digest?.status === "ready_for_selection" && !selection && 
       ) : shortlist.length === 0 ? (
         <Notice>No stories were shortlisted for this week.</Notice>
       ) : selectionOpen ? (
-        <SelectionForm client:load digestId={digest.id} items={shortlist} />
+        <SelectionForm client:load digestId={digest.id} items={shortlist} platforms={selectablePlatforms()} />
       ) : (
         <Fragment>
           {
