@@ -29,6 +29,15 @@ const MAX_CONCURRENCY = 3;
  */
 export const MAX_TOKENS_PER_CLUSTER = 300;
 const MAX_TOKENS_FLOOR = 400;
+/**
+ * Room for Sonnet 5's adaptive thinking, which is on by default and shares `maxTokens` with the
+ * visible scores (see invoke.ts's `thinking`). Budgets sized for the scores alone truncated on
+ * 2026-09-14 and again on 2026-12-22 (12 clusters at 4000), because how long the model thinks
+ * varies run to run. Thinking stays on — turning it off would change the ranking, which needs the
+ * RANKING_EVAL gate. Billed only as produced, and the total stays under the SDK's ~21k
+ * non-streaming limit.
+ */
+export const THINKING_HEADROOM_TOKENS = 12_000;
 
 /** The input to scoring: a story (one or more articles' title+lede) with a stable local id. */
 export interface ScorableCluster {
@@ -85,7 +94,7 @@ export async function scoreClusters(
 
   const batches = chunk(clusters, BATCH_SIZE);
   const batchResults = await mapWithConcurrency(batches, MAX_CONCURRENCY, (batch) =>
-    scoreBatch(llm, db, digestId, batch, options),
+    scoreBatchSplittingOnTruncation(llm, db, digestId, batch, options),
   );
 
   const merged = new Map<string, ClusterScore>();
@@ -107,6 +116,29 @@ export async function scoreClusters(
   return { ok: true, data: merged };
 }
 
+/**
+ * Score a batch; if its response is still cut off at maxTokens, score each half separately rather
+ * than failing the week — a smaller batch has the same thinking headroom for fewer scores. A
+ * single cluster that still truncates is a real failure and is returned as is.
+ */
+async function scoreBatchSplittingOnTruncation(
+  llm: LlmTransport | null,
+  db: ServiceClient,
+  digestId: string,
+  batch: ScorableCluster[],
+  options: { ceilingUsd: number; fewShotExamples?: FewShotExample[] },
+): Promise<LlmResult<Map<string, ClusterScore>>> {
+  const result = await scoreBatch(llm, db, digestId, batch, options);
+  if (result.ok || result.reason !== "truncated" || batch.length === 1) return result;
+
+  const middle = Math.ceil(batch.length / 2);
+  const first = await scoreBatchSplittingOnTruncation(llm, db, digestId, batch.slice(0, middle), options);
+  if (!first.ok) return first;
+  const second = await scoreBatchSplittingOnTruncation(llm, db, digestId, batch.slice(middle), options);
+  if (!second.ok) return second;
+  return { ok: true, data: new Map([...first.data, ...second.data]) };
+}
+
 async function scoreBatch(
   llm: LlmTransport | null,
   db: ServiceClient,
@@ -123,7 +155,7 @@ async function scoreBatch(
       system: buildRubricSystemPrompt(options.fewShotExamples ?? []),
       cacheSystem: true,
       messages: [{ role: "user", content: buildScoringPrompt(batch) }],
-      maxTokens: batch.length * MAX_TOKENS_PER_CLUSTER + MAX_TOKENS_FLOOR,
+      maxTokens: batch.length * MAX_TOKENS_PER_CLUSTER + MAX_TOKENS_FLOOR + THINKING_HEADROOM_TOKENS,
       schema: batchScoreSchema,
     },
     options,

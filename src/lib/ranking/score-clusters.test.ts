@@ -3,7 +3,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { fakeLlmTransport, fakeMessage } from "@/lib/llm/testing";
-import { MAX_TOKENS_PER_CLUSTER, scoreClusters, type ScorableCluster } from "@/lib/ranking/score-clusters";
+import {
+  MAX_TOKENS_PER_CLUSTER,
+  scoreClusters,
+  THINKING_HEADROOM_TOKENS,
+  type ScorableCluster,
+} from "@/lib/ranking/score-clusters";
 import { createServiceClient, type ServiceClient } from "@/lib/supabase-service";
 
 const configured = Boolean(
@@ -95,9 +100,48 @@ describe.skipIf(!configured)("scoreClusters (integration)", () => {
     expect(result.data.get("c2")?.score).toBe(60);
     expect(result.data.get("c3")?.tier).toBe("discard");
     expect(llm.calls).toHaveLength(1); // 3 clusters fit one batch
-    // The 2026-09-14 failure: 200 per cluster truncated a real batch. Budget grows with the batch.
-    expect((llm.calls[0] as { max_tokens: number }).max_tokens).toBe(3 * MAX_TOKENS_PER_CLUSTER + 400);
+    // The 2026-09-14 and 2026-12-22 failures: a budget sized for the scores alone truncated once
+    // the default adaptive thinking ran long. Budget grows with the batch, plus thinking headroom.
+    expect((llm.calls[0] as { max_tokens: number }).max_tokens).toBe(
+      3 * MAX_TOKENS_PER_CLUSTER + 400 + THINKING_HEADROOM_TOKENS,
+    );
     expect(MAX_TOKENS_PER_CLUSTER).toBeGreaterThanOrEqual(300);
+    expect(THINKING_HEADROOM_TOKENS).toBeGreaterThanOrEqual(8000);
+  });
+
+  it("splits a batch that still truncates and scores each half", async () => {
+    const id = await freshDigest(db);
+    const clusters = [cluster("c1"), cluster("c2"), cluster("c3")];
+    const llm = fakeLlmTransport([
+      fakeMessage({ text: '{"scores": [', stopReason: "max_tokens", usage }), // whole batch cut off
+      fakeMessage({
+        text: batchResponse([
+          { clusterId: "c1", tier: "catalonia", score: 90 },
+          { clusterId: "c2", tier: "national", score: 60 },
+        ]),
+        usage,
+      }),
+      fakeMessage({ text: batchResponse([{ clusterId: "c3", tier: "global", score: 30 }]), usage }),
+    ]);
+
+    const result = await scoreClusters(llm, db, id, clusters, CEILING);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect([...result.data.keys()].sort()).toEqual(["c1", "c2", "c3"]);
+    expect(llm.calls).toHaveLength(3);
+  });
+
+  it("returns truncated when a single cluster still hits the limit", async () => {
+    const id = await freshDigest(db);
+    const llm = fakeLlmTransport([fakeMessage({ text: "{", stopReason: "max_tokens", usage })]);
+
+    const result = await scoreClusters(llm, db, id, [cluster("c1")], CEILING);
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.reason).toBe("truncated");
+    expect(llm.calls).toHaveLength(1);
   });
 
   it("triggers F-03's reprompt on a malformed batch, then succeeds", async () => {
