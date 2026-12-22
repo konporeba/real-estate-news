@@ -22,6 +22,7 @@ import { main as runCollect } from "@/worker/collect";
 import { loadWorkerEnv } from "@/worker/env";
 import { main as runPublish, PublishRefused } from "@/worker/publish";
 import { main as runRank } from "@/worker/rank";
+import { main as runLinkedinTokenCheck } from "@/worker/linkedin-token-check";
 import { main as runRemind } from "@/worker/remind";
 import type { ScheduledJobRow } from "@/types";
 
@@ -51,6 +52,13 @@ async function runCollectionJob(): Promise<JobOutcome> {
 async function runApprovalReminderJob(): Promise<JobOutcome> {
   const exit = await runRemind();
   if (exit !== 0) return { ok: false, error: `remind exited ${exit}` };
+  return { ok: true };
+}
+
+/** Monday: warn before a LinkedIn token expires (linkedin-token-check.ts), mapped the same way. */
+async function runLinkedinTokenExpiryJob(): Promise<JobOutcome> {
+  const exit = await runLinkedinTokenCheck();
+  if (exit !== 0) return { ok: false, error: `linkedin-token-check exited ${exit}` };
   return { ok: true };
 }
 
@@ -93,6 +101,7 @@ async function runAdvanceJob(): Promise<JobOutcome> {
 export const JOB_ACTIONS: Record<string, JobAction> = {
   collection: runCollectionJob,
   "approval-reminder": runApprovalReminderJob,
+  "linkedin-token-expiry": runLinkedinTokenExpiryJob,
   publish: runPublishScheduledJob,
   advance: runAdvanceJob,
 };

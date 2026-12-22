@@ -61,8 +61,30 @@ const workerEnvSchema = z.object({
   META_ACCESS_TOKEN: z.string().min(1, "META_ACCESS_TOKEN must not be empty").optional(),
   META_PAGE_ID: z.string().min(1, "META_PAGE_ID must not be empty").optional(),
   META_IG_USER_ID: z.string().min(1, "META_IG_USER_ID must not be empty").optional(),
+  // LinkedIn (Community Management API): the Company Page's numeric id, plus a static access token
+  // and/or the client id/secret/refresh-token triple that refreshes one on every publish. See
+  // linkedinCredentialsFromEnv() in src/lib/publishing/linkedin.ts for what counts as configured.
+  LINKEDIN_ORGANIZATION_ID: z.string().min(1, "LINKEDIN_ORGANIZATION_ID must not be empty").optional(),
   LINKEDIN_ACCESS_TOKEN: z.string().min(1, "LINKEDIN_ACCESS_TOKEN must not be empty").optional(),
-  LINKEDIN_ORGANIZATION_URN: z.string().min(1, "LINKEDIN_ORGANIZATION_URN must not be empty").optional(),
+  LINKEDIN_CLIENT_ID: z.string().min(1, "LINKEDIN_CLIENT_ID must not be empty").optional(),
+  LINKEDIN_CLIENT_SECRET: z.string().min(1, "LINKEDIN_CLIENT_SECRET must not be empty").optional(),
+  LINKEDIN_REFRESH_TOKEN: z.string().min(1, "LINKEDIN_REFRESH_TOKEN must not be empty").optional(),
+  LINKEDIN_API_VERSION: z
+    .string()
+    .regex(/^\d{6}$/, "LINKEDIN_API_VERSION must be YYYYMM, e.g. 202610")
+    .optional(),
+  // When the LinkedIn tokens expire (YYYY-MM-DD, from the developer portal when they were issued;
+  // LinkedIn's API does not report them). The Monday "linkedin-token-expiry" job emails
+  // LINKEDIN_EXPIRY_NOTIFY_EMAIL (comma-separated, default OPERATOR_EMAIL) from 30 days before.
+  LINKEDIN_TOKEN_EXPIRY: z.iso.date("LINKEDIN_TOKEN_EXPIRY must be YYYY-MM-DD").optional(),
+  LINKEDIN_REFRESH_TOKEN_EXPIRY: z.iso.date("LINKEDIN_REFRESH_TOKEN_EXPIRY must be YYYY-MM-DD").optional(),
+  LINKEDIN_EXPIRY_NOTIFY_EMAIL: z
+    .string()
+    .refine(
+      (value) => value.split(",").every((address) => z.email().safeParse(address.trim()).success),
+      "LINKEDIN_EXPIRY_NOTIFY_EMAIL must be one or more email addresses, comma-separated",
+    )
+    .optional(),
   // S-09/FR-025: the ranking rubric's few-shot kill-switch. An enum, not z.coerce.boolean() —
   // z.coerce.boolean() treats ANY non-empty string (including "0") as true via `Boolean(value)`,
   // which would make the kill-switch itself unable to be switched off.

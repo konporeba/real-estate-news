@@ -27,7 +27,7 @@ that catch-up fire needs to do anything.
    `EnvironmentFile` in `real-estate-news-scheduled-run.service` if it differs from
    `/opt/real-estate-news`).
 2. Confirm `.env` exists at that path with the same variables `npm run collect`/`npm run
-   rank` already require (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
+rank` already require (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
    `ANTHROPIC_API_KEY`, etc. — see `src/worker/env.ts`).
 3. Copy both unit files into systemd's search path:
    ```bash
@@ -58,7 +58,7 @@ that catch-up fire needs to do anything.
   ```
   A healthy run logs one `[scheduled-run] <job>: not due` or
   `[scheduled-run] <job>: due, claimed — running` line per registered job (`collection`,
-  `approval-reminder`, `publish`, `advance` — the last runs every tick).
+  `approval-reminder`, `linkedin-token-expiry`, `publish`, `advance` — the last runs every tick).
 
 ## Heartbeat (S-10)
 
@@ -78,16 +78,29 @@ the timer/service itself stalled) surfaces as an alert instead of looking like "
    same URL with `/fail` appended automatically — no separate URL to configure.
 4. Verify: trigger the service once by hand (see "Verify" above), then check the healthchecks.io
    dashboard shows a recent ping. `journalctl -u real-estate-news-scheduled-run.service -n 20
-   --no-pager` should show a `[scheduled-run] heartbeat: sent` line.
+--no-pager` should show a `[scheduled-run] heartbeat: sent` line.
 5. To confirm the alert path itself, temporarily stop the timer
    (`sudo systemctl stop real-estate-news-scheduled-run.timer`) and wait past the check's grace
    period — healthchecks.io should alert. Restart the timer afterward
    (`sudo systemctl start real-estate-news-scheduled-run.timer`).
 
+## LinkedIn
+
+Posting to the Company Page needs `LINKEDIN_ORGANIZATION_ID` plus either
+`LINKEDIN_CLIENT_ID` + `LINKEDIN_CLIENT_SECRET` + `LINKEDIN_REFRESH_TOKEN` (preferred: every
+publish fetches a fresh access token) or a static `LINKEDIN_ACCESS_TOKEN` (60 days). Set the same
+values as Cloudflare Worker secrets, because the dashboard's publish button posts from there.
+
+`LINKEDIN_TOKEN_EXPIRY` / `LINKEDIN_REFRESH_TOKEN_EXPIRY` (YYYY-MM-DD) drive the Monday
+`linkedin-token-expiry` job, which emails renewal steps to `LINKEDIN_EXPIRY_NOTIFY_EMAIL`
+(default `OPERATOR_EMAIL`) from 30 days before expiry. Check by hand with
+`npm run linkedin:check-token`. After renewing, update the tokens and both dates here and on
+Cloudflare; the notice stops once the new date is more than 30 days away.
+
 ## Troubleshooting
 
 - **Timer shows no next-fire time** — check `systemctl status
-  real-estate-news-scheduled-run.timer` for a unit-load error; re-run `daemon-reload`
+real-estate-news-scheduled-run.timer` for a unit-load error; re-run `daemon-reload`
   after any edit to the `.timer`/`.service` files.
 - **Service fails immediately** — `journalctl -u real-estate-news-scheduled-run.service`
   will show the same startup error `npm run collect`/`npm run rank` would (e.g. a missing
