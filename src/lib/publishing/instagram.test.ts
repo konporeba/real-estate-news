@@ -128,6 +128,94 @@ describe("buildInstagramPublisher", () => {
     expect(result.error).toContain("Invalid image URL");
   });
 
+  it("retries a container creation that timed out (Graph API code -2)", async () => {
+    const sleep = vi.fn().mockResolvedValue(undefined);
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ error: { message: "Timeout", code: -2 } }, { status: 500 }))
+      .mockResolvedValueOnce(jsonResponse({ id: "container-1" }))
+      .mockResolvedValueOnce(jsonResponse({ status_code: "FINISHED" }))
+      .mockResolvedValueOnce(jsonResponse({ id: "media-1" }));
+    const publisher = buildInstagramPublisher("ig-user-1", createGraphClient(fetchImpl, "token"), sleep);
+
+    const result = await publisher.publish(["https://signed/a.png"], "caption");
+
+    expect(result).toEqual({ ok: true, postId: "media-1" });
+    expect(sleep).toHaveBeenCalledWith(5000);
+  });
+
+  it("retries a network failure, then gives up after three tries", async () => {
+    const fetchImpl = vi.fn().mockRejectedValue(new Error("socket hang up"));
+    const publisher = buildInstagramPublisher("ig-user-1", createGraphClient(fetchImpl, "token"), noSleep);
+
+    const result = await publisher.publish(["https://signed/a.png"], "caption");
+
+    expect(result).toMatchObject({ ok: false, error: "socket hang up" });
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not retry a permanent error", async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({ error: { message: "Invalid OAuth token", code: 190 } }, { status: 401 }));
+    const publisher = buildInstagramPublisher("ig-user-1", createGraphClient(fetchImpl, "token"), noSleep);
+
+    await publisher.publish(["https://signed/a.png"], "caption");
+
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("publishes again after a media_publish timeout only once the container is confirmed unpublished", async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ id: "container-1" }))
+      .mockResolvedValueOnce(jsonResponse({ status_code: "FINISHED" }))
+      .mockResolvedValueOnce(jsonResponse({ error: { message: "Timeout", code: -2 } }, { status: 500 })) // media_publish
+      .mockResolvedValueOnce(jsonResponse({ status_code: "FINISHED" })) // still unpublished
+      .mockResolvedValueOnce(jsonResponse({ id: "media-1" })); // media_publish again
+    const publisher = buildInstagramPublisher("ig-user-1", createGraphClient(fetchImpl, "token"), noSleep);
+
+    const result = await publisher.publish(["https://signed/a.png"], "caption");
+
+    expect(result).toEqual({ ok: true, postId: "media-1" });
+    const urls = fetchImpl.mock.calls.map(([url]) => String(url));
+    expect(urls.filter((url) => url.includes("media_publish"))).toHaveLength(2);
+  });
+
+  it("does not post twice when a timed-out media_publish actually went live", async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ id: "container-1" }))
+      .mockResolvedValueOnce(jsonResponse({ status_code: "FINISHED" }))
+      .mockResolvedValueOnce(jsonResponse({ error: { message: "Timeout", code: -2 } }, { status: 500 })) // media_publish
+      .mockResolvedValueOnce(jsonResponse({ status_code: "PUBLISHED" })) // it went live anyway
+      .mockResolvedValueOnce(jsonResponse({ data: [{ id: "media-9" }] })); // newest media
+    const publisher = buildInstagramPublisher("ig-user-1", createGraphClient(fetchImpl, "token"), noSleep);
+
+    const result = await publisher.publish(["https://signed/a.png"], "caption");
+
+    expect(result).toEqual({ ok: true, postId: "media-9" });
+    const urls = fetchImpl.mock.calls.map(([url]) => String(url));
+    expect(urls.filter((url) => url.includes("media_publish"))).toHaveLength(1);
+  });
+
+  it("says to check Instagram when a timed-out publish cannot be confirmed either way", async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ id: "container-1" }))
+      .mockResolvedValueOnce(jsonResponse({ status_code: "FINISHED" }))
+      .mockResolvedValue(jsonResponse({ error: { message: "Timeout", code: -2 } }, { status: 500 }));
+    const publisher = buildInstagramPublisher("ig-user-1", createGraphClient(fetchImpl, "token"), noSleep);
+
+    const result = await publisher.publish(["https://signed/a.png"], "caption");
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toContain("check Instagram before publishing again");
+    const urls = fetchImpl.mock.calls.map(([url]) => String(url));
+    expect(urls.filter((url) => url.includes("media_publish"))).toHaveLength(1);
+  });
+
   it("truncates the caption to Instagram's own limit before creating the container", async () => {
     const fetchImpl = vi
       .fn()

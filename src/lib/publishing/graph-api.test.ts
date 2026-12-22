@@ -70,3 +70,27 @@ describe("createGraphClient", () => {
     expect(result.error).toContain("ECONNRESET");
   });
 });
+
+describe("transient failures", () => {
+  const failing = (body: unknown, status: number) => vi.fn().mockResolvedValue(jsonResponse(body, { status }));
+
+  it.each([
+    ["code -2 Timeout", { error: { message: "Timeout", code: -2 } }, 500, true],
+    ["is_transient", { error: { message: "Please retry", code: 100, is_transient: true } }, 400, true],
+    ["a bare 503", {}, 503, true],
+    ["an invalid token", { error: { message: "Invalid OAuth token", code: 190 } }, 401, false],
+    ["a rate limit", { error: { message: "Too many calls", code: 4 } }, 400, false],
+  ])("marks %s", async (_label, body, status, transient) => {
+    const result = await createGraphClient(failing(body, status), "token").get("x");
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.transient).toBe(transient);
+  });
+
+  it("marks a network error as transient", async () => {
+    const result = await createGraphClient(vi.fn().mockRejectedValue(new Error("ECONNRESET")), "token").get("x");
+
+    expect(result).toEqual({ ok: false, error: "ECONNRESET", transient: true });
+  });
+});
