@@ -62,7 +62,7 @@ describe("buildPublishers", () => {
         META_IG_USER_ID: "ig-1",
         META_PAGE_ID: "page-1",
         LINKEDIN_ACCESS_TOKEN: "token",
-        LINKEDIN_ORGANIZATION_URN: "urn:li:organization:1",
+        LINKEDIN_ORGANIZATION_ID: "1",
       }),
     );
 
@@ -97,9 +97,7 @@ describe("buildPublishers", () => {
   });
 
   it("builds LinkedIn independently of the Meta credentials", () => {
-    const publishers = buildPublishers(
-      env({ LINKEDIN_ACCESS_TOKEN: "token", LINKEDIN_ORGANIZATION_URN: "urn:li:organization:1" }),
-    );
+    const publishers = buildPublishers(env({ LINKEDIN_ACCESS_TOKEN: "token", LINKEDIN_ORGANIZATION_ID: "1" }));
 
     expect(publishers.linkedin).toBeDefined();
     expect(publishers.instagram).toBeUndefined();

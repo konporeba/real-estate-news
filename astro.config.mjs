@@ -36,7 +36,11 @@ export default defineConfig({
       META_PAGE_ID: envField.string({ context: "server", access: "secret", optional: true }),
       META_IG_USER_ID: envField.string({ context: "server", access: "secret", optional: true }),
       LINKEDIN_ACCESS_TOKEN: envField.string({ context: "server", access: "secret", optional: true }),
-      LINKEDIN_ORGANIZATION_URN: envField.string({ context: "server", access: "secret", optional: true }),
+      LINKEDIN_ORGANIZATION_ID: envField.string({ context: "server", access: "secret", optional: true }),
+      LINKEDIN_CLIENT_ID: envField.string({ context: "server", access: "secret", optional: true }),
+      LINKEDIN_CLIENT_SECRET: envField.string({ context: "server", access: "secret", optional: true }),
+      LINKEDIN_REFRESH_TOKEN: envField.string({ context: "server", access: "secret", optional: true }),
+      LINKEDIN_API_VERSION: envField.string({ context: "server", access: "secret", optional: true }),
     },
   },
 });

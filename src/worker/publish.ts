@@ -14,7 +14,7 @@ import { pathToFileURL } from "node:url";
 import { resumeDigest } from "@/lib/digest/run-state";
 import { createFacebookPublisher } from "@/lib/publishing/facebook";
 import { createInstagramPublisher } from "@/lib/publishing/instagram";
-import { createLinkedinPublisher } from "@/lib/publishing/linkedin";
+import { createLinkedinPublisher, linkedinCredentialsFromEnv } from "@/lib/publishing/linkedin";
 import { runPublish } from "@/lib/publishing/run";
 import { publishingEnabled, testPublishers } from "@/lib/publishing/test-publisher";
 import type { Publisher } from "@/lib/publishing/types";
@@ -135,11 +135,7 @@ export function buildPublishers(env: WorkerEnv): Partial<Record<SelectionPlatfor
   );
   if (facebook) publishers.facebook = facebook;
 
-  const linkedin = createLinkedinPublisher(
-    env.LINKEDIN_ACCESS_TOKEN && env.LINKEDIN_ORGANIZATION_URN
-      ? { accessToken: env.LINKEDIN_ACCESS_TOKEN, organizationUrn: env.LINKEDIN_ORGANIZATION_URN }
-      : null,
-  );
+  const linkedin = createLinkedinPublisher(linkedinCredentialsFromEnv(env));
   if (linkedin) publishers.linkedin = linkedin;
 
   return publishers;

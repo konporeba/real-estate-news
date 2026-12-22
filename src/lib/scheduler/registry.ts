@@ -18,6 +18,8 @@ export const SCHEDULED_JOBS: readonly ScheduledJobDefinition[] = [
   // reminder still leaves time to act. dayOfWeek 1 = Monday, the same 0=Sunday convention
   // WeeklySchedule documents.
   { name: "approval-reminder", schedule: { dayOfWeek: 1, hour: 9, minute: 0 } },
+  // Monday 09:00 too: emails a renewal notice while a LinkedIn token is within 30 days of expiry.
+  { name: "linkedin-token-expiry", schedule: { dayOfWeek: 1, hour: 9, minute: 0 } },
   // S-08/FR-022: the automatic weekly publish. dayOfWeek 2 = Tuesday, the same convention.
   { name: "publish", schedule: { dayOfWeek: 2, hour: 17, minute: 0 } },
   // Every tick: carry any week the operator set moving (confirmed picks, a retry, edited text)

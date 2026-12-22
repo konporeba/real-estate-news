@@ -5,7 +5,11 @@
 // in plain Node, where astro:env/server does not resolve, and uses src/worker/env.ts instead.
 import {
   LINKEDIN_ACCESS_TOKEN,
-  LINKEDIN_ORGANIZATION_URN,
+  LINKEDIN_API_VERSION,
+  LINKEDIN_CLIENT_ID,
+  LINKEDIN_CLIENT_SECRET,
+  LINKEDIN_ORGANIZATION_ID,
+  LINKEDIN_REFRESH_TOKEN,
   META_ACCESS_TOKEN,
   META_IG_USER_ID,
   META_PAGE_ID,
@@ -14,7 +18,7 @@ import {
 
 import { createFacebookPublisher } from "@/lib/publishing/facebook";
 import { createInstagramPublisher } from "@/lib/publishing/instagram";
-import { createLinkedinPublisher } from "@/lib/publishing/linkedin";
+import { createLinkedinPublisher, linkedinCredentialsFromEnv } from "@/lib/publishing/linkedin";
 import { publishingEnabled, testPublishers } from "@/lib/publishing/test-publisher";
 import type { Publisher } from "@/lib/publishing/types";
 import { SELECTION_PLATFORMS } from "@/lib/selection/rules";
@@ -58,9 +62,14 @@ export function buildPublishers(): Partial<Record<SelectionPlatform, Publisher>>
   if (facebook) publishers.facebook = facebook;
 
   const linkedin = createLinkedinPublisher(
-    LINKEDIN_ACCESS_TOKEN && LINKEDIN_ORGANIZATION_URN
-      ? { accessToken: LINKEDIN_ACCESS_TOKEN, organizationUrn: LINKEDIN_ORGANIZATION_URN }
-      : null,
+    linkedinCredentialsFromEnv({
+      LINKEDIN_ORGANIZATION_ID,
+      LINKEDIN_ACCESS_TOKEN,
+      LINKEDIN_CLIENT_ID,
+      LINKEDIN_CLIENT_SECRET,
+      LINKEDIN_REFRESH_TOKEN,
+      LINKEDIN_API_VERSION,
+    }),
   );
   if (linkedin) publishers.linkedin = linkedin;
 
