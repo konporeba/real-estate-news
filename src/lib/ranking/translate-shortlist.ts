@@ -50,11 +50,30 @@ function buildTranslationPrompt(articles: TranslatableArticle[]): string {
 }
 
 /**
- * Translate the shortlist's representative articles to Polish in one batched invoke() call — at
+ * Passes over the shortlist: the first translates everything, each further one only the articles
+ * the previous passes left out. A batch that drops articles is an occasional model slip (a rerun
+ * of the same input usually comes back complete), so one bad answer must not fail the whole week.
+ */
+const MAX_TRANSLATION_PASSES = 3;
+
+/**
+ * The id as the prompt gave it, forgiving the slips a model makes when echoing one: surrounding
+ * whitespace, quotes or brackets, or the whole `[articleId: …]` label copied back.
+ */
+function normalizeArticleId(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^\[?\s*articleId\s*:\s*/i, "")
+    .replace(/^["'[\s]+|["'\]\s]+$/g, "");
+}
+
+/**
+ * Translate the shortlist's representative articles to Polish in batched invoke() calls — at
  * most SHORTLIST_SIZE items, so this doesn't need scoreClusters' chunking/concurrency, which
- * exists for pools of hundreds of clusters. A response that omits a requested article id is
- * malformed_output: a silently dropped translation would leave the dashboard falling back to the
- * original-language text for that story with no diagnostic.
+ * exists for pools of hundreds of clusters. Articles a response leaves out are asked for again
+ * (up to MAX_TRANSLATION_PASSES calls in all); any still missing after that is malformed_output:
+ * a silently dropped translation would leave the dashboard falling back to the original-language
+ * text for that story with no diagnostic.
  */
 export async function translateShortlist(
   llm: LlmTransport | null,
@@ -63,34 +82,38 @@ export async function translateShortlist(
   articles: TranslatableArticle[],
   options: { ceilingUsd: number },
 ): Promise<LlmResult<Map<string, Translation>>> {
-  if (articles.length === 0) return { ok: true, data: new Map() };
-
-  const result = await invoke(
-    llm,
-    db,
-    digestId,
-    {
-      model: TRANSLATION_MODEL,
-      system: TRANSLATION_SYSTEM,
-      messages: [{ role: "user", content: buildTranslationPrompt(articles) }],
-      maxTokens: articles.length * MAX_TOKENS_PER_ARTICLE + MAX_TOKENS_FLOOR,
-      schema: translationBatchSchema,
-    },
-    options,
-  );
-  if (!result.ok) return result;
-
   const translations = new Map<string, Translation>();
-  for (const item of result.data.parsed.translations) {
-    translations.set(item.articleId, { polishTitle: item.polishTitle, polishSummary: item.polishSummary });
+  let missing = articles;
+
+  for (let pass = 1; pass <= MAX_TRANSLATION_PASSES && missing.length > 0; pass++) {
+    const result = await invoke(
+      llm,
+      db,
+      digestId,
+      {
+        model: TRANSLATION_MODEL,
+        system: TRANSLATION_SYSTEM,
+        messages: [{ role: "user", content: buildTranslationPrompt(missing) }],
+        maxTokens: missing.length * MAX_TOKENS_PER_ARTICLE + MAX_TOKENS_FLOOR,
+        schema: translationBatchSchema,
+      },
+      options,
+    );
+    if (!result.ok) return result;
+
+    const requested = new Set(missing.map((a) => a.id));
+    for (const item of result.data.parsed.translations) {
+      const id = normalizeArticleId(item.articleId);
+      if (requested.has(id)) translations.set(id, { polishTitle: item.polishTitle, polishSummary: item.polishSummary });
+    }
+    missing = missing.filter((a) => !translations.has(a.id));
   }
 
-  const missing = articles.filter((a) => !translations.has(a.id)).map((a) => a.id);
   if (missing.length > 0) {
     return {
       ok: false,
       reason: "malformed_output",
-      message: `translation omitted ${missing.length} article(s): ${missing.join(", ")}`,
+      message: `translation omitted ${String(missing.length)} article(s) after ${String(MAX_TRANSLATION_PASSES)} attempts: ${missing.map((a) => a.id).join(", ")}`,
     };
   }
 

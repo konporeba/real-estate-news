@@ -15,7 +15,8 @@ export interface Publisher {
    * for a carousel) with the given caption (already composed, but NOT yet truncated — each
    * publisher truncates to its own `MAX_CAPTION_LENGTH` internally, right before its own API call,
    * so `runPublish` stays platform-agnostic and never has to know any platform's length limit).
-   * One attempt, no retry — matches `sendEmail()`'s "no retry, fail fast" contract.
+   * One attempt per call: a publisher may retry temporary failures within it (instagram.ts does), but
+   * never in a way that could post twice, and never keeps retrying after the call returns.
    */
   publish(images: readonly string[], caption: string): Promise<PublishAttempt>;
 }

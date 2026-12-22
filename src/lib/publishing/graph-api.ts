@@ -9,10 +9,25 @@ export const GRAPH_API_VERSION = "v21.0";
 
 const GRAPH_API_BASE = `https://graph.facebook.com/${GRAPH_API_VERSION}`;
 
-export type GraphResult<T> = { ok: true; data: T } | { ok: false; error: string };
+/**
+ * `transient` marks a failure worth retrying: the network dropped, Meta answered 5xx, or Meta's own
+ * error says so (`is_transient`, or code -2 "Timeout", -1/1/2 unknown/service errors). Everything
+ * else (bad token, bad image URL, permissions, rate limits) fails the same way on a retry.
+ */
+export type GraphResult<T> = { ok: true; data: T } | { ok: false; error: string; transient?: boolean };
 
 interface GraphErrorBody {
-  error?: { message?: string; type?: string; code?: number };
+  error?: { message?: string; type?: string; code?: number; is_transient?: boolean };
+}
+
+/** Graph API error codes Meta documents as temporary: -2 Timeout, -1/1 unknown, 2 service unavailable. */
+const TRANSIENT_CODES = new Set([-2, -1, 1, 2]);
+
+function isTransient(status: number, body: unknown): boolean {
+  const error = (body as GraphErrorBody).error;
+  if (error?.is_transient === true) return true;
+  if (error?.code !== undefined) return TRANSIENT_CODES.has(error.code);
+  return status >= 500;
 }
 
 function errorMessage(status: number, statusText: string, body: unknown): string {
@@ -50,7 +65,7 @@ export function createGraphClient(fetchImpl: typeof fetch, accessToken: string):
         response = await fetchImpl(`${GRAPH_API_BASE}/${path}`, { method: "POST", body: new URLSearchParams(params) });
       }
     } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+      return { ok: false, error: error instanceof Error ? error.message : String(error), transient: true };
     }
 
     let json: unknown = {};
@@ -61,7 +76,13 @@ export function createGraphClient(fetchImpl: typeof fetch, accessToken: string):
       // on success (unexpected for this API) surfaces as an empty object to the caller.
     }
 
-    if (!response.ok) return { ok: false, error: errorMessage(response.status, response.statusText, json) };
+    if (!response.ok) {
+      return {
+        ok: false,
+        error: errorMessage(response.status, response.statusText, json),
+        transient: isTransient(response.status, json),
+      };
+    }
     return { ok: true, data: json as Record<string, unknown> };
   }
 

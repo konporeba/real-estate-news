@@ -114,15 +114,64 @@ describe.skipIf(!configured)("translateShortlist (integration)", () => {
     expect(llm.calls).toHaveLength(2);
   });
 
-  it("returns malformed_output when a batch omits a requested article", async () => {
+  it("asks again for only the articles a batch omitted, then succeeds", async () => {
     const id = await freshDigest(db);
-    const articles = [article("a1"), article("a2")];
+    const articles = [article("a1"), article("a2"), article("a3")];
     const llm = fakeLlmTransport([
       fakeMessage({
         text: batchResponse([{ articleId: "a1", polishTitle: "Tytuł 1", polishSummary: "Streszczenie 1" }]),
         usage,
       }),
+      fakeMessage({
+        text: batchResponse([
+          { articleId: "a2", polishTitle: "Tytuł 2", polishSummary: "Streszczenie 2" },
+          { articleId: "a3", polishTitle: "Tytuł 3", polishSummary: "Streszczenie 3" },
+        ]),
+        usage,
+      }),
     ]);
+
+    const result = await translateShortlist(llm, db, id, articles, CEILING);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect([...result.data.keys()].sort()).toEqual(["a1", "a2", "a3"]);
+    expect(llm.calls).toHaveLength(2);
+    const retryPrompt = JSON.stringify(llm.calls[1]);
+    expect(retryPrompt).toContain("articleId: a2");
+    expect(retryPrompt).not.toContain("articleId: a1");
+  });
+
+  it("accepts an id echoed with its label or stray whitespace", async () => {
+    const id = await freshDigest(db);
+    const llm = fakeLlmTransport([
+      fakeMessage({
+        text: batchResponse([
+          { articleId: "[articleId: a1]", polishTitle: "Tytuł 1", polishSummary: null },
+          { articleId: " a2 ", polishTitle: "Tytuł 2", polishSummary: null },
+        ]),
+        usage,
+      }),
+    ]);
+
+    const result = await translateShortlist(llm, db, id, [article("a1"), article("a2")], CEILING);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.get("a1")?.polishTitle).toBe("Tytuł 1");
+    expect(result.data.get("a2")?.polishTitle).toBe("Tytuł 2");
+    expect(llm.calls).toHaveLength(1);
+  });
+
+  it("returns malformed_output when an article is still missing after every attempt", async () => {
+    const id = await freshDigest(db);
+    const articles = [article("a1"), article("a2")];
+    const onlyA1 = () =>
+      fakeMessage({
+        text: batchResponse([{ articleId: "a1", polishTitle: "Tytuł 1", polishSummary: "Streszczenie 1" }]),
+        usage,
+      });
+    const llm = fakeLlmTransport([onlyA1(), onlyA1(), onlyA1()]);
 
     const result = await translateShortlist(llm, db, id, articles, CEILING);
 
@@ -130,6 +179,7 @@ describe.skipIf(!configured)("translateShortlist (integration)", () => {
     if (result.ok) return;
     expect(result.reason).toBe("malformed_output");
     expect(result.message).toContain("a2");
+    expect(llm.calls).toHaveLength(3);
   });
 
   it("propagates a ceiling_reached from the batch call", async () => {
