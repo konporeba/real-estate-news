@@ -539,6 +539,126 @@ export type Database = {
           },
         ]
       }
+      website_article: {
+        Row: {
+          body: string
+          claimed_at: string | null
+          cluster_id: string
+          created_at: string
+          digest_id: string
+          error: string | null
+          id: string
+          key_statistics: Json
+          language: string
+          post_id: string | null
+          post_url: string | null
+          publish_status: string
+          published_at: string | null
+          slug: string
+          source_name: string
+          source_url: string
+          summary: string
+          title: string
+        }
+        Insert: {
+          body: string
+          claimed_at?: string | null
+          cluster_id: string
+          created_at?: string
+          digest_id: string
+          error?: string | null
+          id?: string
+          key_statistics?: Json
+          language: string
+          post_id?: string | null
+          post_url?: string | null
+          publish_status?: string
+          published_at?: string | null
+          slug: string
+          source_name: string
+          source_url: string
+          summary: string
+          title: string
+        }
+        Update: {
+          body?: string
+          claimed_at?: string | null
+          cluster_id?: string
+          created_at?: string
+          digest_id?: string
+          error?: string | null
+          id?: string
+          key_statistics?: Json
+          language?: string
+          post_id?: string | null
+          post_url?: string | null
+          publish_status?: string
+          published_at?: string | null
+          slug?: string
+          source_name?: string
+          source_url?: string
+          summary?: string
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "website_article_digest_id_fkey"
+            columns: ["digest_id"]
+            isOneToOne: false
+            referencedRelation: "digest"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "website_article_cluster_id_fkey"
+            columns: ["cluster_id"]
+            isOneToOne: false
+            referencedRelation: "cluster"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      website_photo: {
+        Row: {
+          chosen_path: string
+          cluster_id: string
+          created_at: string
+          digest_id: string
+          id: string
+          options: string[]
+        }
+        Insert: {
+          chosen_path: string
+          cluster_id: string
+          created_at?: string
+          digest_id: string
+          id?: string
+          options: string[]
+        }
+        Update: {
+          chosen_path?: string
+          cluster_id?: string
+          created_at?: string
+          digest_id?: string
+          id?: string
+          options?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "website_photo_digest_id_fkey"
+            columns: ["digest_id"]
+            isOneToOne: false
+            referencedRelation: "digest"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "website_photo_cluster_id_fkey"
+            columns: ["cluster_id"]
+            isOneToOne: false
+            referencedRelation: "cluster"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never

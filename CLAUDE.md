@@ -73,6 +73,17 @@ Never call `nodemailer` directly from a pipeline stage. Every notification goes 
 
 Unless `PUBLISHING_ENABLED` is exactly `true`, both `buildPublishers` return test publishers (`src/lib/publishing/test-publisher.ts`) and never build a real client, whatever credentials are set. Test mode records a `test-` post id, so the week becomes `published` with nothing posted: delete those weeks before going live. It also shows a banner on every dashboard page and offers "Start a new run" (`/api/digest/start`), which creates the current week's digest for the `advance` job to pick up. **Going live requires setting `PUBLISHING_ENABLED=true` on both the Worker and the Pi.**
 
+## Website articles (WordPress)
+
+Each picked story also becomes two posts on the client's WordPress site, one Polish and one English. Shared, runtime-neutral code is in `src/lib/website/`; off unless all three `WORDPRESS_*` values are set (on the Pi **and** the Worker).
+
+- **Generation** writes both articles from the Spanish source (`src/lib/generation/website-article.ts`), under the same figure gate; English text passes through `toGateNotation()` first. A failure leaves that article out and never fails the week.
+- **Photos** (`src/lib/visuals/website-photos.ts`): the rendering stage offers each story six carousel-deck background photos; the default is the one on its slide. Source articles' own photos are not used (copyright).
+- **Publishing** (`runWebsitePublish`) runs before the social posts and never blocks them. State is per article in `website_article`, separate from `publication`. A retry finds an existing post by its stored `slug`, so never change a slug after generation. "Publish now" calls `/api/website/publish` and then `/api/publish/trigger` as separate requests, because of the Worker's subrequest limit.
+- **The site's server caches GET answers by address, including signed-in ones, and serves them to anyone.** Every lookup must go through `buildWordpressClient()`, which makes each address unique. Never request `/users/me` or other private data by a guessable address.
+- **Polylang (free)**: `?lang=` sets a post's language; linking a post to its translation has no API.
+- `PUBLISHING_ENABLED` covers the website too: without it, posts are simulated.
+
 ## Scheduling goes through the scheduler backbone (F-05)
 
 `npm run scheduled-run` (`src/worker/scheduled-run.ts`) is what the automatic Sunday collection (and, later, S-08's Tuesday publish) plug into. Invoke it at any frequency — manually, via cron, or via the systemd timer in `deploy/systemd/` — its own timing precision doesn't matter, because the in-repo due-check decides whether any work actually happens.

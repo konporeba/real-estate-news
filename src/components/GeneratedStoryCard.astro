@@ -33,7 +33,7 @@ const { story, index, total } = Astro.props;
     </div>
     <h3 class="text-2xl leading-tight font-bold tracking-tight">{story.polishTitle}</h3>
     <p class="text-base leading-relaxed font-medium">{story.captionSummary}</p>
-    <p class="text-foreground/85 text-base leading-relaxed whitespace-pre-wrap">{story.bodyCopy}</p>
+    {story.bodyCopy && <p class="text-foreground/85 text-base leading-relaxed whitespace-pre-wrap">{story.bodyCopy}</p>}
   </div>
 
   <div class="flex min-w-0 flex-[1_1_300px] flex-col gap-4">

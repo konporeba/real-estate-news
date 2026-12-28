@@ -24,13 +24,18 @@ import {
   extractFigures,
 } from "@/lib/generation/numerals";
 import { fetchArticleText } from "@/lib/generation/source-text";
+import { generateWebsiteArticle } from "@/lib/generation/website-article";
 import type { LlmTransport } from "@/lib/llm/client";
 import { MIN_PICKS } from "@/lib/selection/rules";
 import type { ServiceClient } from "@/lib/supabase-service";
+import { articleSlug } from "@/lib/website/content";
+import { LANGUAGE_LABELS, WEBSITE_LANGUAGES } from "@/lib/website/rules";
 import type { DigestRun, KeyStatistic, RunStateResult, SelectionFormat, SourceTextOrigin } from "@/types";
 
 export interface GenerateOptions {
   ceilingUsd: number;
+  /** Also write each story as a Polish and an English website article. Off unless asked for. */
+  websiteArticles?: boolean;
   /** Injectable so the orchestrator's tests never touch the network. */
   fetchImpl?: typeof fetch;
 }
@@ -41,6 +46,8 @@ export interface GenerateOutcome {
   storyCount: number;
   /** Picked stories left out of the week because their copy could not be produced safely. */
   dropped: DroppedStory[];
+  /** Website articles that could not be written, for the worker log. Never fails the week. */
+  websiteProblems: string[];
 }
 
 /** A picked story the stage left out, and why — for the worker log and the approval page. */
@@ -68,6 +75,7 @@ interface PickedStory {
   title: string;
   lede: string | null;
   sourceUrl: string;
+  sourceName: string;
 }
 
 function databaseFail(error: { code: string; message: string }): RunStateResult<never> {
@@ -82,7 +90,7 @@ async function failDigest(
 ): Promise<RunStateResult<GenerateOutcome>> {
   const failed = await transitionDigest(client, digestId, "failed", { lastError: message });
   if (!failed.ok) return failed;
-  return { ok: true, data: { digest: failed.data, storyCount: 0, dropped: [] } };
+  return { ok: true, data: { digest: failed.data, storyCount: 0, dropped: [], websiteProblems: [] } };
 }
 
 /**
@@ -121,7 +129,7 @@ async function fetchPickedStories(
 
   const { data: articles, error: articlesError } = await client
     .from("article")
-    .select("cluster_id, source_url, original_title, original_lede, polish_title")
+    .select("cluster_id, source_name, source_url, original_title, original_lede, polish_title")
     .in("cluster_id", clusterIds)
     .order("published_at", { ascending: true });
   if (articlesError) return databaseFail(articlesError);
@@ -146,6 +154,7 @@ async function fetchPickedStories(
         title: representative.original_title,
         lede: representative.original_lede,
         sourceUrl: representative.source_url,
+        sourceName: representative.source_name,
       },
     ];
   });
@@ -179,6 +188,8 @@ interface StoryResult {
   keyStatistics: KeyStatistic[];
   sourceTextOrigin: SourceTextOrigin;
   sourceCharCount: number;
+  /** What the website articles are then written from; not stored. */
+  sourceText: string;
 }
 
 /** All of a story's generated text, as one string for the gate to search. */
@@ -251,6 +262,7 @@ async function generateStory(
           ...generated.data,
           sourceTextOrigin,
           sourceCharCount: sourceText.length,
+          sourceText,
         },
       };
     }
@@ -310,6 +322,61 @@ async function persistCopy(
 }
 
 /**
+ * Write and store the website articles. Strictly an extra: whatever goes wrong here is reported and
+ * leaves that article out, because the week's social post is already complete without it.
+ */
+async function writeWebsiteArticles(
+  llm: LlmTransport | null,
+  client: ServiceClient,
+  digestId: string,
+  stories: PickedStory[],
+  results: StoryResult[],
+  ceilingUsd: number,
+): Promise<string[]> {
+  const problems: string[] = [];
+  const rows = [];
+  for (const result of results) {
+    const story = stories.find((candidate) => candidate.clusterId === result.clusterId);
+    if (!story) continue;
+    for (const language of WEBSITE_LANGUAGES) {
+      const article = await generateWebsiteArticle(
+        llm,
+        client,
+        digestId,
+        { title: story.title, lede: story.lede, sourceText: result.sourceText },
+        language,
+        { ceilingUsd },
+      );
+      if (!article.ok) {
+        problems.push(`${LANGUAGE_LABELS[language]} article for "${story.title}": ${article.message}`);
+        continue;
+      }
+      rows.push({
+        digest_id: digestId,
+        cluster_id: story.clusterId,
+        language,
+        title: article.data.title,
+        summary: article.data.summary,
+        body: article.data.body,
+        key_statistics: article.data.keyStatistics.map(({ label, value }) => ({ label, value })),
+        source_name: story.sourceName,
+        source_url: story.sourceUrl,
+        slug: articleSlug(article.data.title, story.clusterId),
+      });
+    }
+  }
+
+  // Replaced as a set, like generated_copy: a regenerated week must not keep last attempt's texts.
+  const { error: clearError } = await client.from("website_article").delete().eq("digest_id", digestId);
+  if (clearError) return [...problems, `could not replace the website articles: ${clearError.message}`];
+  if (rows.length > 0) {
+    const { error } = await client.from("website_article").insert(rows);
+    if (error) problems.push(`could not save the website articles: ${error.message}`);
+  }
+  return problems;
+}
+
+/**
  * Run generation for a digest that is in `generating`. Assumes the caller (the worker entrypoint)
  * has already checked the digest's status — the same split of responsibility `rankDigest` uses.
  *
@@ -362,6 +429,10 @@ export async function generateDigest(
   const persisted = await persistCopy(client, digest.id, results);
   if (!persisted.ok) return persisted;
 
+  const websiteProblems = options.websiteArticles
+    ? await writeWebsiteArticles(llm, client, digest.id, picked.data.stories, results, options.ceilingUsd)
+    : [];
+
   const checkpointed = await markStageComplete(client, digest.id, "generation");
   if (!checkpointed.ok) return checkpointed;
 
@@ -370,5 +441,5 @@ export async function generateDigest(
   const transitioned = await transitionDigest(client, digest.id, "rendering");
   if (!transitioned.ok) return transitioned;
 
-  return { ok: true, data: { digest: transitioned.data, storyCount: results.length, dropped } };
+  return { ok: true, data: { digest: transitioned.data, storyCount: results.length, dropped, websiteProblems } };
 }

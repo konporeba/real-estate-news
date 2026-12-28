@@ -2,7 +2,7 @@
 // dashboard's "Publish now" API route (Phase 5) both call this, so "which platforms still need
 // publishing" and "attempt once, record, move on" are decided in exactly one place regardless of
 // which path invoked it -- a scheduled fire and a manual retrigger can never disagree.
-import { composeCaption } from "@/lib/publishing/caption";
+import { composeCaption, withArticlesLink } from "@/lib/publishing/caption";
 import { signAssetUrls } from "@/lib/publishing/assets";
 import type { Publisher } from "@/lib/publishing/types";
 import type { ServiceClient } from "@/lib/supabase-service";
@@ -42,6 +42,8 @@ export async function runPublish(
   client: ServiceClient,
   digestId: string,
   publishers: Partial<Record<SelectionPlatform, Publisher>>,
+  /** The page with the full articles, once they are live; null posts without a pointer to them. */
+  articlesUrl: string | null = null,
 ): Promise<PublicationResult<PublishSummary>> {
   const { data: digest, error: digestError } = await client
     .from("digest")
@@ -113,7 +115,7 @@ export async function runPublish(
   for (const platform of pending) {
     const publisher = publishers[platform];
     const outcome: PublishOutcome = publisher
-      ? toOutcome(platform, await publisher.publish(images, caption))
+      ? toOutcome(platform, await publisher.publish(images, withArticlesLink(caption, platform, articlesUrl)))
       : { platform, ok: false, error: "not_configured" };
     summary.push(outcome);
 

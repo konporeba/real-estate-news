@@ -19,6 +19,7 @@ import { createServiceClient, type ServiceClient } from "@/lib/supabase-service"
 import { renderDigest, type RenderOptions } from "@/lib/visuals/render";
 import { createSlidesClient } from "@/lib/visuals/slides-client";
 import { createAssetStore } from "@/lib/visuals/store";
+import { prepareWebsitePhotos } from "@/lib/visuals/website-photos";
 import { loadWorkerEnv, type WorkerEnv } from "@/worker/env";
 import type { DigestRun, GeneratedAssetRow, KeyStatistic, RunStateResult, SourceTextOrigin } from "@/types";
 
@@ -202,6 +203,20 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
   console.log(`rendering visuals for digest ${digest.id}, week ${digest.window_start} -> ${digest.window_end}`);
 
   const storage = createAssetStore(client, env.SUPABASE_ASSET_BUCKET);
+  // Before rendering, because rendering is what opens the approval page. Optional: the articles can
+  // be published without a photo, so nothing here may stop the week.
+  if (decks.carousel) {
+    try {
+      const prepared = await prepareWebsitePhotos(slides, client, digest, {
+        bucket: env.SUPABASE_ASSET_BUCKET,
+        deckId: decks.carousel,
+      });
+      if (prepared > 0) console.log(`website photos ready for ${String(prepared)} article(s)`);
+    } catch (error: unknown) {
+      console.error(`website photos could not be prepared: ${String(error)}`);
+    }
+  }
+
   const outcome = await renderDigest(slides, storage, client, digest, { decks });
 
   if (!outcome.ok) {
