@@ -1,60 +1,96 @@
+<div align="center">
+
+<img src="public/apple-touch-icon.png" width="88" alt="">
+
 # Real Estate News
 
-A weekly automation pipeline that turns Spanish and Catalan real-estate news into a ranked, translated Polish shortlist — built for a real-estate professional serving Polish investors and expats in Barcelona / Catalonia.
+**A week of Spanish property news in, one Polish post out. You make two decisions; the pipeline does the rest.**
 
-## The problem this solves
+It collects the news, ranks it for investors in Barcelona and Catalonia, translates it,<br>
+writes the copy, designs the slides, and publishes to Instagram, Facebook and LinkedIn.
 
-The manual workflow — read Spanish sources, judge what matters to a Polish audience, translate, design a post, publish — is too time-expensive to sustain weekly, so it doesn't happen: zero social posts, despite an abundance of relevant news every week. The social publishing integration itself is already solved (reused from a prior project); everything *upstream* of publishing — gathering, editorial judgment, translation — was the gap.
+[How it works](docs/how-it-works.md) · [Running it](docs/running-it.md) · [Roadmap](context/foundation/roadmap.md)
 
-The differentiator is the editorial judgment, not the scraping: a **geography-first rubric** that ranks stories by how close their effects land to a Barcelona/Catalonia audience (Catalonia first, Spain-wide national next, global-with-Spanish-impact after), and whether they touch money or regulation. Two human decisions stay irreducible by design: which stories to publish, and final approval before anything goes out.
+</div>
 
-## How it works
+![The shortlist: stories in Polish with the Spanish original below, three of them picked for this week's post](docs/images/shortlist.webp)
 
+<sub>The pictures show the real dashboard with made-up stories and placeholder slides.</sub>
+
+## Why it exists
+
+A real-estate professional serving Polish investors in Spain had plenty of news to share every week, and published none of it. Reading Spanish sources, judging what matters, translating and designing took too long.
+
+Scraping was never the hard part. **Judgment was.** So the pipeline ranks stories the way an editor would, and leaves the two decisions that matter to a person.
+
+## A week, start to finish
+
+| When                        | What happens                                              | Who |
+| --------------------------- | --------------------------------------------------------- | :-: |
+| **Sunday, 17:00**           | News is collected, grouped, ranked and translated         | 🤖  |
+| **Then**                    | An email arrives: **pick 2 to 4 of the 15 best stories**  | 🧑  |
+| **After that**              | Polish copy is written, checked and put on branded slides | 🤖  |
+| **Any time before Tuesday** | **Approve the finished post, or send it back**            | 🧑  |
+| **Tuesday, 17:00**          | It goes out on every platform you chose                   | 🤖  |
+
+Forgot? A reminder comes on Monday at 9:00. Without approval, nothing is posted.
+
+![The dashboard: one decision is waiting, with the steps of this week's run beside it](docs/images/dashboard.webp)
+
+## What makes it different
+
+### 🧭 It ranks by where a story lands, not where it was written
+
+A housing law announced in Madrid is not "Madrid news" if it changes mortgages in Barcelona. Catalonia comes first, then all of Spain, then world events that move the Spanish market. The rest is dropped. [More](docs/how-it-works.md#2-rank)
+
+### 🔢 It does not get the numbers wrong quietly
+
+Every price, percentage and rate in the Polish copy has to be in the source. This is checked by code, not promised by a prompt. A story that fails twice is left out, and you are told. [More](docs/how-it-works.md#4-write)
+
+![The finished post: slides on top, then the copy with its figures checked against the source](docs/images/approve.webp)
+
+### 📈 It learns your taste
+
+What you pick and what you pass over guide the next ranking. A set of labelled examples checks that changes to the rules do not make the judgment worse. [More](docs/how-it-works.md#it-learns-from-your-picks)
+
+### 🛟 It is built to run on its own
+
+Each week has a hard spending limit for AI. A run missed while the machine was off is caught up once, and an outside monitor can raise the alarm when nothing runs at all. [More](docs/how-it-works.md#running-unattended)
+
+## Under the hood
+
+```mermaid
+flowchart LR
+  collect[Collect] --> rank[Rank and<br>translate] --> pick{{You pick}}
+  pick --> write[Write copy] --> design[Design slides] --> approve{{You approve}}
+  approve --> publish[Publish]
 ```
-collect  →  rank (cluster + geography-score)  →  translate  →  operator dashboard
-                                                                        ↓
-                                        select → generate copy → brand visuals → approve → publish
-```
 
-- **Collect** — pulls articles from a tiered source list (RSS → API → rendered fetch), resilient to a blocked source or a thin news week.
-- **Rank** — clusters same-story articles (coverage count as a relevance boost, not redundancy), then scores each cluster against the geography rubric. Gated by an eval harness (`RANKING_EVAL=1 npm test`) that checks any rubric change against a held-out labeled set before it ships.
-- **Translate** — the shortlisted stories' title + lede get translated to Polish, original alongside.
-- **Dashboard** — the operator reviews the ranked, translated shortlist behind a PIN-gated private view.
-- **Downstream** (in progress) — story selection, Polish copy generation with a numeric-integrity gate, brand visual assets, an approval gate, and scheduled per-platform publishing.
+| Part                       | Built with                                                                                                                                                     |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dashboard, behind a PIN    | [Astro](https://astro.build/), [React](https://react.dev/), [Tailwind](https://tailwindcss.com/) and [shadcn/ui](https://ui.shadcn.com/) on Cloudflare Workers |
+| Pipeline worker            | Plain Node, started by a timer                                                                                                                                 |
+| Ranking, translation, copy | [Claude](https://www.anthropic.com/) by Anthropic                                                                                                              |
+| Slides                     | Templates in Google Slides, so the design can change without a deploy                                                                                          |
+| Data and images            | [Supabase](https://supabase.com/)                                                                                                                              |
 
-See `context/foundation/roadmap.md` for the full slice-by-slice build plan and `context/foundation/prd.md` for the product requirements.
+## Try it
 
-## Tech stack
-
-- [Astro 6](https://astro.build/) (SSR) + [React 19](https://react.dev/) islands + [Tailwind 4](https://tailwindcss.com/) — the operator-facing app, deployed to Cloudflare Workers
-- A plain-Node pipeline worker (`src/worker/`, run via [tsx](https://github.com/privatenumber/tsx)) for collection, ranking, and scheduling — kept deliberately separate from the Cloudflare workerd runtime (see "Two runtimes" in `CLAUDE.md`)
-- [Supabase](https://supabase.com/) (Postgres) for the digest/article/cluster schema and durable run-state, with `@supabase/ssr` for cookie-based sessions
-- [Anthropic Claude](https://www.anthropic.com/) via a budgeted, retry-safe invocation harness (`src/lib/llm/`) — every model call enforces a hard per-digest cost ceiling
-- [shadcn/ui](https://ui.shadcn.com/) ("new-york" variant) for components
-
-## Getting started
-
-Requires Node.js v22.14.0 (see `.nvmrc`).
+Needs Node.js 22 (see `.nvmrc`) and a Supabase project.
 
 ```bash
 npm install
-cp .env.example .env   # fill in Supabase + Anthropic credentials
-npm run dev             # dev server (Cloudflare workerd runtime)
+cp .env.example .env
+npm run dev
 ```
 
-Common commands:
+[Running it](docs/running-it.md) covers the keys, the PIN and each step of the pipeline.
 
-| Command | What it does |
-|---|---|
-| `npm run dev` | Start the dev server |
-| `npm run build` | Production build (SSR) |
-| `npm test` | Unit tests (Vitest); integration suites are opt-in, see `CLAUDE.md` |
-| `npm run collect` | Run the weekly source-collection worker |
-| `npm run rank` | Run the ranking worker on a digest `collect` left in `ranking` |
-| `npm run lint` / `npm run format` | ESLint / Prettier |
-
-Full command reference, architecture conventions, and the two-runtime boundary are documented in `CLAUDE.md`.
+> [!NOTE]
+> **Posting is off by default.** Until `PUBLISHING_ENABLED=true` is set, publishing is only simulated, so every step can be tried safely.
 
 ## Status
 
-Single-operator internal tool, actively under development. See `context/foundation/roadmap.md` for what's shipped and what's next.
+An internal tool for a single operator, in active development. Every step above is built. Posting to real accounts is the part still to be proven.
+
+For what is done and what is next, see the [roadmap](context/foundation/roadmap.md) and the [product requirements](context/foundation/prd.md). Rules for working on the code are in [CLAUDE.md](CLAUDE.md).
