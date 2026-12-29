@@ -91,6 +91,6 @@ npm run dev
 
 ## Status
 
-An internal tool for a single operator, in active development. Every step above is built. Posting to real accounts is the part still to be proven.
+Finished. Every step above is built, from collecting the news to publishing the post. It is an internal tool made for a single operator.
 
-For what is done and what is next, see the [roadmap](context/foundation/roadmap.md) and the [product requirements](context/foundation/prd.md). Rules for working on the code are in [CLAUDE.md](CLAUDE.md).
+For how it was planned and built, see the [roadmap](context/foundation/roadmap.md) and the [product requirements](context/foundation/prd.md). Rules for working on the code are in [CLAUDE.md](CLAUDE.md).
