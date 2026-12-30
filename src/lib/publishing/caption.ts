@@ -2,6 +2,8 @@
 // a multi-story post needs from each selected story's already-generated `caption_summary` (S-05)
 // verbatim, per the plan's confirmed decision not to spend a new generation call on this.
 
+import type { SelectionPlatform } from "@/types";
+
 /** Separates story summaries in a multi-story caption, so each remains visually distinct. */
 const SEPARATOR = "\n\n---\n\n";
 
@@ -14,6 +16,12 @@ const ELLIPSIS = "…";
  */
 export function composeCaption(summaries: readonly string[]): string {
   return summaries.join(SEPARATOR);
+}
+
+/** Point readers at the full articles. Instagram captions have no clickable links, only the bio does. */
+export function withArticlesLink(caption: string, platform: SelectionPlatform, url: string | null): string {
+  if (!url) return caption;
+  return `${caption}\n\nPełne artykuły: ${platform === "instagram" ? "link w bio" : url}`;
 }
 
 /**

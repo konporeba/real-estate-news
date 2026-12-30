@@ -18,12 +18,17 @@ export interface PublishPanelProps {
   platforms: SelectionPlatform[];
   /** Publishing is simulated: nothing reaches the platforms. */
   testMode: boolean;
+  /** The week also has articles for the client's website. */
+  hasArticles: boolean;
 }
 
-export function PublishPanel({ digestId, platforms, testMode }: PublishPanelProps) {
-  const publish = usePublish(digestId);
+export function PublishPanel({ digestId, platforms, testMode, hasArticles }: PublishPanelProps) {
+  const publish = usePublish(digestId, hasArticles);
   const busy = publish.submit.status === "submitting";
-  const platformNames = platforms.map((platform) => PLATFORM_LABELS[platform]).join(", ");
+  const platformNames = [
+    ...(hasArticles ? ["the website"] : []),
+    ...platforms.map((platform) => PLATFORM_LABELS[platform]),
+  ].join(", ");
 
   return (
     <section aria-label="Publish now" className="bg-card rounded-[20px] border p-6">
@@ -52,6 +57,25 @@ export function PublishPanel({ digestId, platforms, testMode }: PublishPanelProp
 
       {publish.submit.status === "success" && (
         <ul role="status" className="mt-4 flex flex-col gap-2">
+          {publish.submit.websiteError && (
+            <li className="border-destructive bg-destructive-tint text-destructive rounded-xl border p-3 text-sm">
+              <span className="font-semibold">Website</span> failed: {publish.submit.websiteError}
+            </li>
+          )}
+          {publish.submit.articles.length > 0 && (
+            <li
+              className={cn(
+                "rounded-xl border p-3 text-sm",
+                publish.submit.articles.every((article) => article.ok)
+                  ? "border-signal bg-signal-tint"
+                  : "border-destructive bg-destructive-tint text-destructive",
+              )}
+            >
+              <span className="font-semibold">Website</span>{" "}
+              {publish.submit.articles.filter((article) => article.ok).length} of {publish.submit.articles.length}{" "}
+              articles {testMode ? "simulated: nothing was published" : "published. Reload the page for the links"}
+            </li>
+          )}
           {publish.submit.summary.map((outcome) => (
             <li
               key={outcome.platform}

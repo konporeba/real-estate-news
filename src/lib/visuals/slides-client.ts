@@ -70,6 +70,8 @@ export interface Slide {
 
 export interface PageElement {
   objectId: string;
+  /** `contentUrl` is short-lived (about 30 minutes) and needs no credentials. */
+  image?: { contentUrl?: string };
   shape?: {
     text?: {
       textElements?: { textRun?: { content?: string } }[];

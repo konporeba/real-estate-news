@@ -86,7 +86,7 @@ async function failDigest(
   return { ok: true, data: { digest: failed.data, assetCount: 0 } };
 }
 
-interface RenderInput {
+export interface RenderInput {
   /** null when the operator never confirmed a selection for this digest. */
   format: SelectionFormat | null;
   /** One row per selected story, in the order the operator saw them on the shortlist. */
@@ -102,7 +102,7 @@ interface RenderInput {
  * reading order, and the operator's mental model of "the week's stories" is the order the
  * dashboard showed them in. Insertion order would be whatever the generation loop happened to do.
  */
-async function fetchRenderInput(client: ServiceClient, digestId: string): Promise<RunStateResult<RenderInput>> {
+export async function fetchRenderInput(client: ServiceClient, digestId: string): Promise<RunStateResult<RenderInput>> {
   const { data: selection, error: selectionError } = await client
     .from("selection")
     .select("format")
@@ -145,7 +145,7 @@ function leftoverPageIds(presentation: Presentation): string[] {
 }
 
 /** The operator's own slides, with any of our leftovers filtered out so indexes stay meaningful. */
-function templateSlides(presentation: Presentation): Slide[] {
+export function templateSlides(presentation: Presentation): Slide[] {
   return presentation.slides.filter((slide) => !slide.objectId.startsWith(RENDER_PAGE_PREFIX));
 }
 

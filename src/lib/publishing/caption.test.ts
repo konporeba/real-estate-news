@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { composeCaption, truncateForPlatform } from "@/lib/publishing/caption";
+import { composeCaption, truncateForPlatform, withArticlesLink } from "@/lib/publishing/caption";
 
 describe("composeCaption", () => {
   it("returns a single summary unchanged", () => {
@@ -52,5 +52,18 @@ describe("truncateForPlatform", () => {
     const truncated = truncateForPlatform(composed, 2200);
     expect(truncated.length).toBeLessThanOrEqual(2200);
     expect(truncated.endsWith("…")).toBe(true);
+  });
+});
+
+describe("withArticlesLink", () => {
+  const url = "https://site.es/aktualnosci/";
+
+  it("links the news page, or points to the bio on Instagram", () => {
+    expect(withArticlesLink("Text", "facebook", url)).toBe(`Text\n\nPełne artykuły: ${url}`);
+    expect(withArticlesLink("Text", "instagram", url)).toBe("Text\n\nPełne artykuły: link w bio");
+  });
+
+  it("changes nothing when no article is live", () => {
+    expect(withArticlesLink("Text", "facebook", null)).toBe("Text");
   });
 });

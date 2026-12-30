@@ -85,6 +85,11 @@ const workerEnvSchema = z.object({
       "LINKEDIN_EXPIRY_NOTIFY_EMAIL must be one or more email addresses, comma-separated",
     )
     .optional(),
+  // The client's WordPress site. Unset means no website articles are written or published. The
+  // password is an Application Password (Users > Profile), not the account's login password.
+  WORDPRESS_URL: z.url("WORDPRESS_URL must be a valid URL").optional(),
+  WORDPRESS_USER: z.string().min(1, "WORDPRESS_USER must not be empty").optional(),
+  WORDPRESS_APP_PASSWORD: z.string().min(1, "WORDPRESS_APP_PASSWORD must not be empty").optional(),
   // S-09/FR-025: the ranking rubric's few-shot kill-switch. An enum, not z.coerce.boolean() —
   // z.coerce.boolean() treats ANY non-empty string (including "0") as true via `Boolean(value)`,
   // which would make the kill-switch itself unable to be switched off.

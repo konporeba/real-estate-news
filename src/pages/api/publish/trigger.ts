@@ -11,6 +11,7 @@ import { z } from "zod";
 import { buildPublishers } from "@/lib/publishing-admin";
 import { runPublish } from "@/lib/publishing/run";
 import { createServiceClient } from "@/lib/supabase-admin";
+import { newsPageUrl } from "@/lib/website/publish";
 import type { PublicationErrorReason } from "@/types";
 
 export const prerender = false;
@@ -56,7 +57,12 @@ export const POST: APIRoute = async (context) => {
     return fail("not_configured", "Supabase is not configured");
   }
 
-  const outcome = await runPublish(supabase, parsed.data.digestId, buildPublishers());
+  const outcome = await runPublish(
+    supabase,
+    parsed.data.digestId,
+    buildPublishers(),
+    await newsPageUrl(supabase, parsed.data.digestId),
+  );
 
   if (!outcome.ok) {
     console.error(`runPublish failed for digest ${parsed.data.digestId}: ${outcome.reason}: ${outcome.message}`);

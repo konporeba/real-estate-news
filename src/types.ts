@@ -310,6 +310,7 @@ export interface ApprovalStory {
   clusterId: string;
   polishTitle: string;
   captionSummary: string;
+  /** Empty when the story has a website article, which takes its place on the page. */
   bodyCopy: string;
   keyStatistics: KeyStatistic[];
   sourceTextOrigin: SourceTextOrigin;
@@ -364,3 +365,12 @@ export type PublishOutcome =
 
 /** Every platform attempted by one `runPublish` call, in the order they were attempted. */
 export type PublishSummary = PublishOutcome[];
+
+/** One story's website text in one language, and where it stands on the client's site. */
+export type WebsiteArticleRow = Database["public"]["Tables"]["website_article"]["Row"];
+
+/** One article's outcome from a single `runWebsitePublish` call. */
+export type WebsiteOutcome = { title: string; language: "pl" | "en" } & (
+  | { ok: true; url: string }
+  | { ok: false; error: string }
+);

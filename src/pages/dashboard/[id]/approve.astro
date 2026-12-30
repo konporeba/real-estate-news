@@ -8,6 +8,7 @@ import GeneratedStoryCard from "@/components/GeneratedStoryCard.astro";
 import AssetStrip, { type RenderedAsset } from "@/components/AssetStrip.astro";
 import { ApprovalPanel } from "@/components/ApprovalPanel";
 import { StoryEditor } from "@/components/StoryEditor";
+import { WebsiteArticles } from "@/components/WebsiteArticles";
 import AppHeader from "@/components/AppHeader.astro";
 import Notice from "@/components/Notice.astro";
 import StatusChip from "@/components/StatusChip.astro";
@@ -20,6 +21,7 @@ import { ASSET_BUCKET, SIGNED_URL_TTL_SECONDS } from "@/lib/digest/assets";
 import { isPublishingEnabled } from "@/lib/publishing-admin";
 import { createServiceClient } from "@/lib/supabase-admin";
 import { cn } from "@/lib/utils";
+import { loadWebsiteStories } from "@/lib/website/view";
 import type {
   ApprovalDecision,
   ApprovalStory,
@@ -217,6 +219,13 @@ if (client && digest && !loadError && CONTENT_STATUSES.includes(digest.status)) 
   }
 }
 
+/** The website articles: empty when the week has none, null when they couldn't be loaded. */
+const websiteStories =
+  client && digest && !loadError && stories.length > 0 ? await loadWebsiteStories(client, digest.id, stories) : [];
+// The slide-style long text is what weeks without website articles have; the articles replace it.
+const withArticle = new Set(websiteStories?.map((story) => story.clusterId));
+stories = stories.map((story) => (withArticle.has(story.clusterId) ? { ...story, bodyCopy: "" } : story));
+
 /**
  * Rendered slide images (S-06). Three outcomes kept apart on purpose, exactly as `[id].astro`
  * does — S-03 impl-review F2 is why this project never conflates "nothing loaded", "some loaded",
@@ -389,6 +398,7 @@ if (client && digest && !loadError && CONTENT_STATUSES.includes(digest.status)) 
               digestId={digest.id}
               platforms={selection.platforms}
               testMode={!isPublishingEnabled()}
+              hasArticles={websiteStories !== null && websiteStories.length > 0}
             />
           )}
 
@@ -428,6 +438,30 @@ if (client && digest && !loadError && CONTENT_STATUSES.includes(digest.status)) 
               ))}
             </ol>
           </section>
+
+          {websiteStories === null ? (
+            <Notice tone="problem">Couldn't load the website articles. Try reloading.</Notice>
+          ) : (
+            websiteStories.length > 0 && (
+              <section aria-labelledby="website-title" class="flex flex-col gap-4">
+                <div>
+                  <h2 id="website-title" class="text-[22px] font-bold tracking-tight">
+                    Website articles
+                  </h2>
+                  <p class="text-muted-foreground mt-1 text-[15px]">
+                    Each article is published as its own post, in Polish and in English, together with the social post.
+                    Pick the main photo and check both texts.
+                  </p>
+                </div>
+                <WebsiteArticles
+                  client:load
+                  digestId={digest.id}
+                  stories={websiteStories}
+                  canPublish={HAS_PUBLICATION_STATUSES.includes(digest.status)}
+                />
+              </section>
+            )
+          )}
 
           {digest.status === "ready_for_approval" && selection && (
             <ApprovalPanel

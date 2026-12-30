@@ -14,6 +14,7 @@ import { resumeDigest, transitionDigest } from "@/lib/digest/run-state";
 import { generateDigest } from "@/lib/generation/generate";
 import { createLlmClient } from "@/lib/llm/client";
 import { createServiceClient, type ServiceClient } from "@/lib/supabase-service";
+import { wordpressCredentialsFromEnv } from "@/lib/website/wordpress";
 import { loadWorkerEnv } from "@/worker/env";
 import type { DigestRun, KeyStatistic, RunStateResult, SourceTextOrigin } from "@/types";
 
@@ -166,7 +167,10 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
   // run targeted the digest they meant before any spend happens.
   console.log(`generating copy for digest ${digest.id}, week ${digest.window_start} -> ${digest.window_end}`);
 
-  const outcome = await generateDigest(llm, client, digest, { ceilingUsd: env.LLM_COST_CEILING_USD });
+  const outcome = await generateDigest(llm, client, digest, {
+    ceilingUsd: env.LLM_COST_CEILING_USD,
+    websiteArticles: wordpressCredentialsFromEnv(env) !== null,
+  });
 
   if (!outcome.ok) {
     console.error(`generation did not complete: ${outcome.reason}: ${outcome.message}`);
@@ -186,6 +190,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
   for (const story of outcome.data.dropped) {
     console.log(`not included: "${story.title}" — ${story.reason}`);
   }
+  for (const problem of outcome.data.websiteProblems) console.error(`website article left out: ${problem}`);
   return 0;
 }
 

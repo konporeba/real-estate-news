@@ -19,6 +19,13 @@ import { runPublish } from "@/lib/publishing/run";
 import { publishingEnabled, testPublishers } from "@/lib/publishing/test-publisher";
 import type { Publisher } from "@/lib/publishing/types";
 import { createServiceClient, type ServiceClient } from "@/lib/supabase-service";
+import { newsPageUrl, runWebsitePublish } from "@/lib/website/publish";
+import {
+  createWordpressClient,
+  testWebsiteClient,
+  wordpressCredentialsFromEnv,
+  type WebsiteClient,
+} from "@/lib/website/wordpress";
 import { loadWorkerEnv, type WorkerEnv } from "@/worker/env";
 import type { DigestRun, DigestStatus, PublishSummary, RunStateResult, SelectionPlatform } from "@/types";
 
@@ -141,6 +148,12 @@ export function buildPublishers(env: WorkerEnv): Partial<Record<SelectionPlatfor
   return publishers;
 }
 
+/** The website, a stand-in while real posting is off, or null when WordPress isn't configured. */
+export function buildWebsiteClient(env: WorkerEnv): WebsiteClient | null {
+  if (!publishingEnabled(env.PUBLISHING_ENABLED)) return testWebsiteClient();
+  return createWordpressClient(wordpressCredentialsFromEnv(env));
+}
+
 /** One line per attempted platform, in the order they were attempted -- mirrors visuals.ts's summarize(). */
 export function summarize(summary: PublishSummary): string {
   return summary
@@ -163,7 +176,18 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
   console.log(`publishing digest ${digest.id}, week ${digest.window_start} -> ${digest.window_end}`);
 
   const publishers = buildPublishers(env);
-  const outcome = await runPublish(client, digest.id, publishers);
+  // The website first, so the social posts' link leads to the articles. It never stops them.
+  const website = await runWebsitePublish(client, digest.id, buildWebsiteClient(env));
+  if (!website.ok) console.error(`website publishing did not run: ${website.reason}: ${website.message}`);
+  const articles = website.ok ? website.data : [];
+  for (const article of articles) {
+    console.log(
+      `  [website ${article.language}] ${article.title}: ${article.ok ? article.url || "test" : article.error}`,
+    );
+  }
+  const websiteFailed = !website.ok || articles.some((article) => !article.ok);
+
+  const outcome = await runPublish(client, digest.id, publishers, await newsPageUrl(client, digest.id));
 
   if (!outcome.ok) {
     console.error(`publishing did not complete: ${outcome.reason}: ${outcome.message}`);
@@ -172,13 +196,13 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
 
   if (outcome.data.length === 0) {
     console.log("nothing to publish -- every selected platform has already succeeded for this digest");
-    return 0;
+    return websiteFailed ? 1 : 0;
   }
 
   console.log(`${String(outcome.data.length)} platform(s) attempted:`);
   console.log(summarize(outcome.data));
 
-  return outcome.data.some((result) => !result.ok) ? 1 : 0;
+  return websiteFailed || outcome.data.some((result) => !result.ok) ? 1 : 0;
 }
 
 // Only run when executed directly, so the tests (and scheduled-run.ts) can import the helpers above.

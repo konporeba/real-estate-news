@@ -14,6 +14,9 @@ import {
   META_IG_USER_ID,
   META_PAGE_ID,
   PUBLISHING_ENABLED,
+  WORDPRESS_APP_PASSWORD,
+  WORDPRESS_URL,
+  WORDPRESS_USER,
 } from "astro:env/server";
 
 import { createFacebookPublisher } from "@/lib/publishing/facebook";
@@ -22,6 +25,12 @@ import { createLinkedinPublisher, linkedinCredentialsFromEnv } from "@/lib/publi
 import { publishingEnabled, testPublishers } from "@/lib/publishing/test-publisher";
 import type { Publisher } from "@/lib/publishing/types";
 import { SELECTION_PLATFORMS } from "@/lib/selection/rules";
+import {
+  createWordpressClient,
+  testWebsiteClient,
+  wordpressCredentialsFromEnv,
+  type WebsiteClient,
+} from "@/lib/website/wordpress";
 import type { SelectionPlatform } from "@/types";
 
 /** False in test mode: pages use it to say that nothing is really posted. */
@@ -74,4 +83,10 @@ export function buildPublishers(): Partial<Record<SelectionPlatform, Publisher>>
   if (linkedin) publishers.linkedin = linkedin;
 
   return publishers;
+}
+
+/** The website, mirroring src/worker/publish.ts's buildWebsiteClient(), credential source aside. */
+export function buildWebsiteClient(): WebsiteClient | null {
+  if (!isPublishingEnabled()) return testWebsiteClient();
+  return createWordpressClient(wordpressCredentialsFromEnv({ WORDPRESS_URL, WORDPRESS_USER, WORDPRESS_APP_PASSWORD }));
 }

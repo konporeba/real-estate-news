@@ -7,7 +7,7 @@
 // re-render from; a partial failure is still visible and re-triggerable.
 import { useCallback, useState } from "react";
 
-import type { PublicationErrorReason, PublishSummary } from "@/types";
+import type { PublicationErrorReason, PublishSummary, WebsiteOutcome } from "@/types";
 
 /** `network` covers a fetch that never produced a typed body (offline, 502 from a proxy). */
 export type SubmitFailureReason = PublicationErrorReason | "network";
@@ -15,7 +15,7 @@ export type SubmitFailureReason = PublicationErrorReason | "network";
 export type SubmitState =
   | { status: "idle" }
   | { status: "submitting" }
-  | { status: "success"; summary: PublishSummary }
+  | { status: "success"; summary: PublishSummary; articles: WebsiteOutcome[]; websiteError: string | null }
   | { status: "error"; reason: SubmitFailureReason; message: string };
 
 interface TriggerResponse {
@@ -23,6 +23,7 @@ interface TriggerResponse {
   reason?: PublicationErrorReason;
   message?: string;
   summary?: PublishSummary;
+  articles?: WebsiteOutcome[];
 }
 
 export interface UsePublish {
@@ -33,7 +34,7 @@ export interface UsePublish {
   confirm: () => Promise<void>;
 }
 
-export function usePublish(digestId: string): UsePublish {
+export function usePublish(digestId: string, hasArticles: boolean): UsePublish {
   const [reviewing, setReviewing] = useState(false);
   const [submit, setSubmit] = useState<SubmitState>({ status: "idle" });
 
@@ -47,6 +48,24 @@ export function usePublish(digestId: string): UsePublish {
 
   const confirm = useCallback(async () => {
     setSubmit({ status: "submitting" });
+
+    // The website first, so the social posts can link to it. Its failure never stops them.
+    let articles: WebsiteOutcome[] = [];
+    let websiteError: string | null = null;
+    if (hasArticles) {
+      try {
+        const website = await fetch("/api/website/publish", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ digestId }),
+        });
+        const answer = (await website.json().catch(() => null)) as TriggerResponse | null;
+        if (website.ok && answer?.articles) articles = answer.articles;
+        else websiteError = answer?.message ?? `The request failed (${String(website.status)}).`;
+      } catch {
+        websiteError = "Could not reach the server.";
+      }
+    }
 
     let response: Response;
     try {
@@ -63,7 +82,7 @@ export function usePublish(digestId: string): UsePublish {
     const body = (await response.json().catch(() => null)) as TriggerResponse | null;
 
     if (response.ok && body?.summary) {
-      setSubmit({ status: "success", summary: body.summary });
+      setSubmit({ status: "success", summary: body.summary, articles, websiteError });
       return;
     }
 
@@ -72,7 +91,7 @@ export function usePublish(digestId: string): UsePublish {
       reason: body?.reason ?? "network",
       message: body?.message ?? `The request failed (${String(response.status)}).`,
     });
-  }, [digestId]);
+  }, [digestId, hasArticles]);
 
   return { reviewing, startReview, cancelReview, submit, confirm };
 }
